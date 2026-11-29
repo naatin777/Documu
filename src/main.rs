@@ -1,7 +1,9 @@
 mod config;
+mod docs;
+mod init;
 
 use clap::{Parser, Subcommand};
-use config::{CONFIG_FILE_NAME, Config, create_config_file};
+use config::CONFIG_FILE_NAME;
 use std::process::ExitCode;
 
 #[derive(Parser)]
@@ -28,7 +30,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Init { docs_dir } => match run_init(&docs_dir) {
+        Commands::Init { docs_dir } => match init::run(&docs_dir) {
             Ok(()) => {
                 println!("Created {CONFIG_FILE_NAME}");
                 ExitCode::SUCCESS
@@ -39,11 +41,6 @@ fn main() -> ExitCode {
             }
         },
     }
-}
-
-fn run_init(docs_dir: &str) -> std::io::Result<()> {
-    let dir = std::env::current_dir()?;
-    create_config_file(&dir, &Config::new(docs_dir)).map(|_| ())
 }
 
 #[cfg(test)]
