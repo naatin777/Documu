@@ -1,7 +1,7 @@
 mod config;
 
 use clap::{Parser, Subcommand};
-use config::{CONFIG_FILE_NAME, create_config_file};
+use config::{CONFIG_FILE_NAME, Config, create_config_file};
 use std::process::ExitCode;
 
 #[derive(Parser)]
@@ -14,14 +14,21 @@ struct Cli {
 #[derive(Subcommand)]
 enum Commands {
     #[command(about = "Initialize a Documu project")]
-    Init,
+    Init {
+        #[arg(
+            long,
+            default_value = "docs",
+            help = "Directory containing documentation"
+        )]
+        docs_dir: String,
+    },
 }
 
 fn main() -> ExitCode {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Init => match run_init() {
+        Commands::Init { docs_dir } => match run_init(&docs_dir) {
             Ok(()) => {
                 println!("Created {CONFIG_FILE_NAME}");
                 ExitCode::SUCCESS
@@ -34,9 +41,9 @@ fn main() -> ExitCode {
     }
 }
 
-fn run_init() -> std::io::Result<()> {
+fn run_init(docs_dir: &str) -> std::io::Result<()> {
     let dir = std::env::current_dir()?;
-    create_config_file(&dir).map(|_| ())
+    create_config_file(&dir, &Config::new(docs_dir)).map(|_| ())
 }
 
 #[cfg(test)]
@@ -53,6 +60,17 @@ mod tests {
     fn parses_init_command() {
         let cli = Cli::try_parse_from(["documu", "init"]).unwrap();
 
-        assert!(matches!(cli.command, Commands::Init));
+        match cli.command {
+            Commands::Init { docs_dir } => assert_eq!(docs_dir, "docs"),
+        }
+    }
+
+    #[test]
+    fn parses_custom_docs_dir() {
+        let cli = Cli::try_parse_from(["documu", "init", "--docs-dir", "documentation"]).unwrap();
+
+        match cli.command {
+            Commands::Init { docs_dir } => assert_eq!(docs_dir, "documentation"),
+        }
     }
 }
