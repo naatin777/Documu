@@ -1,4 +1,8 @@
+mod config;
+
 use clap::{Parser, Subcommand};
+use config::{CONFIG_FILE_NAME, create_config_file};
+use std::process::ExitCode;
 
 #[derive(Parser)]
 #[command(version, about = "Documu CLI")]
@@ -13,12 +17,26 @@ enum Commands {
     Init,
 }
 
-fn main() {
+fn main() -> ExitCode {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Init => println!("init is not implemented yet"),
+        Commands::Init => match run_init() {
+            Ok(()) => {
+                println!("Created {CONFIG_FILE_NAME}");
+                ExitCode::SUCCESS
+            }
+            Err(error) => {
+                eprintln!("error: {error}");
+                ExitCode::FAILURE
+            }
+        },
     }
+}
+
+fn run_init() -> std::io::Result<()> {
+    let dir = std::env::current_dir()?;
+    create_config_file(&dir).map(|_| ())
 }
 
 #[cfg(test)]
