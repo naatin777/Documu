@@ -2,9 +2,11 @@
 name = "documu"
 version = "0.1.0"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.89"
 license = "MIT"
 repository = "https://github.com/naatin777/Documu"
 
 [dependencies]
 clap = { version = "=4.6.9", features = ["derive"] }
+serde = { version = "=1.0.229", features = ["derive"] }
+serde-saphyr = { version = "=2.2.0", default-features = false, features = ["serialize"] }
