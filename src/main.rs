@@ -1,3 +1,4 @@
+mod check;
 mod config;
 mod docs;
 mod init;
@@ -24,6 +25,8 @@ enum Commands {
         )]
         docs_dir: String,
     },
+    #[command(about = "Check documentation files against their schemas")]
+    Check,
 }
 
 fn main() -> ExitCode {
@@ -35,6 +38,13 @@ fn main() -> ExitCode {
                 println!("Created {CONFIG_FILE_NAME}");
                 ExitCode::SUCCESS
             }
+            Err(error) => {
+                eprintln!("error: {error}");
+                ExitCode::FAILURE
+            }
+        },
+        Commands::Check => match check::run() {
+            Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("error: {error}");
                 ExitCode::FAILURE
@@ -59,6 +69,7 @@ mod tests {
 
         match cli.command {
             Commands::Init { docs_dir } => assert_eq!(docs_dir, "docs"),
+            Commands::Check => unreachable!(),
         }
     }
 
@@ -68,6 +79,7 @@ mod tests {
 
         match cli.command {
             Commands::Init { docs_dir } => assert_eq!(docs_dir, "documentation"),
+            Commands::Check => unreachable!(),
         }
     }
 }
