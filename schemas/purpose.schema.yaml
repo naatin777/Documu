@@ -1,0 +1,158 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+title: Documu purpose.yml
+description: |
+  プロジェクトの存在理由を表すpurpose.ymlのCore Schema。
+
+  このファイルはAIエージェントと人間の両方が読み、プロジェクトの判断基準とする。
+  全体的な心得:
+  - 各項目は短く書く。長文を書きたくなったら項目の粒度を疑う
+  - 抽象的な方針ではなく、具体的で観測できる記述にする
+type: object
+additionalProperties: false
+required:
+  - version
+  - summary
+  - audience
+  - problem
+  - target
+  - non_goals
+properties:
+  version:
+    description: |
+      このファイル形式（スキーマ）のバージョン。
+      内容の変更では増えない。内容の履歴はgitが管理する。
+      構造に互換性のない変更が入るときだけ増える。通常は1のまま。
+      番号体系は文書の種類ごとに独立しており、glossary.ymlのversionとは関係がない。
+    type: integer
+    const: 1
+  summary:
+    description: |
+      プロジェクトの目的を一行で表す。
+      何をするかではなく、誰のどんな状態を変えるかを書く。
+      例: AIエージェントと人間の認識のズレを防ぐ
+    $ref: "#/$defs/nonBlankString"
+  audience:
+    description: |
+      誰のためにこのプロジェクトが存在するか。
+      failuresの「誰が困るか」、targetの「誰がどう振る舞えるようになるか」の主語になる。
+      - 判断に迷ったときに「誰の利益を優先するか」の根拠になる粒度で書く
+      - 広すぎる対象は判断材料にならない
+      × ユーザー（誰でもありうるので判断に使えない）
+      ○ AIコーディングエージェントを日常的に使う開発者やチーム
+    $ref: "#/$defs/nonBlankString"
+  problem:
+    description: |
+      解決したい問題の論理。
+      ここには今の世界の事実だけを書き、解決策には触れない。
+    type: object
+    additionalProperties: false
+    required:
+      - failures
+      - root_cause
+      - existing_limits
+    properties:
+      failures:
+        description: |
+          実際に起きている（または起きうる）失敗の具体例。
+          - 抽象的な問題意識ではなく、誰が・何を・どう困るかが観測できる出来事にする
+          - 解決策や既存手段への言及は書かず、問題として中立な記述にする
+          - 具体例は多いほうがAIの判断材料になる
+          例: AIエージェントがプロジェクトの目的を知らず、スコープ外の機能を実装してしまう
+        type: array
+        minItems: 1
+        items:
+          $ref: "#/$defs/nonBlankString"
+      root_cause:
+        description: |
+          失敗が繰り返される構造的な原因。
+          - failuresの言い換えではなく、すべてのfailuresを同時に説明できる原因に絞る
+          - 「なぜ繰り返されるのか」のメカニズムを説明する
+          - 書けない場合はfailuresが症状でしかない可能性を疑い、掘り下げる
+          例: 判断の理由が構造化されて残る場所がなく、人間の記憶と会話に依存しているため
+        $ref: "#/$defs/nonBlankString"
+      existing_limits:
+        description: |
+          既存の手段とその限界。
+          読み手が「それを使えばいいのでは」と思いつきそうな、
+          同じ問題を解決しようとする代替手段を挙げ、
+          なぜこの問題を防げないのかを示す。
+          READMEやAGENTS.mdのような、目的の異なる隣接する道具は含めない。
+          複数のバリアントがある手段では、バリアントに共通する本質的な限界に絞る。
+        type: array
+        minItems: 1
+        items:
+          type: object
+          additionalProperties: false
+          required:
+            - approach
+            - limitation
+          properties:
+            approach:
+              description: |
+                既存の手段の名前。
+                ツール名や運用の名前を具体的に書く。
+                例: NotionやWikiなどのナレッジベース
+              $ref: "#/$defs/nonBlankString"
+            limitation:
+              description: |
+                その手段でこの問題を防げない理由。
+                手段の一般的な欠点ではなく、このproblemを防げない理由に絞る。
+                × Markdownは管理しにくい（一般的すぎる）
+                ○ 自由記述で構造を強制できず、必須項目の欠落を検証できない
+              $ref: "#/$defs/nonBlankString"
+  target:
+    description: |
+      目指す状態の論理。
+      problemが解消された世界がどうなっているかを書く。
+    type: object
+    additionalProperties: false
+    required:
+      - change
+      - criteria
+    properties:
+      change:
+        description: |
+          何が変わるようにするべきか。
+          実装や機能ではなく、誰がどう振る舞えるようになるかという世界の状態を書く。
+          例: プロジェクトの目的や判断が構造化されたファイルに集約され、AIも人間も同じものを読んで判断できる状態になる
+        $ref: "#/$defs/nonBlankString"
+      criteria:
+        description: |
+          targetの状態になったと判断するための基準。
+          - 手段や活動ではなく、観測可能な状態や振る舞いで書く（作って出荷できるものは基準ではない）
+          - 「〜している」「〜いない」の状態の形で書き、到達した世界で常態としてどうなっているかを描く。
+            「必要がない」などの表現は程度が読み手によって変わるため避ける
+          - 第三者が後から確認できるものにする
+          - failuresの各項目が解消された状態と対応しているとよい
+          × CLIがエラーを検出できる（手段の存在であり、成果ではない）
+          ○ docsの論点の抜け漏れは残ったまま使われていない（世界の状態）
+        type: array
+        minItems: 1
+        items:
+          $ref: "#/$defs/nonBlankString"
+  non_goals:
+    description: |
+      やらないこと。
+      読み手がスコープ内と誤解しそうなものを具体的に書く。
+      曖昧なカテゴリ名だけではAIも人間も判断できないので、何を指すか分かる表現にする。
+      × プロジェクト管理機能
+      ○ タスク管理やIssue管理などのプロジェクト管理機能
+    type: array
+    minItems: 1
+    items:
+      $ref: "#/$defs/nonBlankString"
+  open_questions:
+    description: |
+      後で決める事項。結論が出ていないが意識している事項を書く。
+      - non_goals（やらないと決めたこと）とは別。まだ決めていないだけなので禁止ではない
+      - 答えが出たらここから削除し、必要に応じて他の項目へ反映する
+      × 人間のレビューを前提としたAIによるドラフト生成を将来許容するかどうか検討する（検討自体を書いている）
+      ○ 人間のレビューを前提としたAIによるドラフト生成を将来許容するか（問いを書く）
+    type: array
+    minItems: 1
+    items:
+      $ref: "#/$defs/nonBlankString"
+$defs:
+  nonBlankString:
+    type: string
+    pattern: "\\S"
