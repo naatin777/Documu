@@ -8,5 +8,7 @@ repository = "https://github.com/naatin777/Documu"
 
 [dependencies]
 clap = { version = "=4.6.9", features = ["derive"] }
+jsonschema = { version = "=0.63.2", default-features = false }
 serde = { version = "=1.0.229", features = ["derive"] }
-serde-saphyr = { version = "=2.2.0", default-features = false, features = ["serialize"] }
+serde-saphyr = { version = "=2.2.0", default-features = false, features = ["serialize", "deserialize"] }
+serde_json = "=1.0.154"

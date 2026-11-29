@@ -1,11 +1,11 @@
-use serde::Serialize;
-use std::fs::OpenOptions;
+use serde::{Deserialize, Serialize};
+use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 
 pub const CONFIG_FILE_NAME: &str = "documu.yml";
 
-#[derive(Debug, Serialize)]
+#[derive(Debug, Serialize, Deserialize)]
 pub struct Config {
     pub version: u32,
     pub docs_dir: String,
@@ -18,6 +18,22 @@ impl Config {
             docs_dir: docs_dir.into(),
         }
     }
+}
+
+pub fn load_config(dir: &Path) -> io::Result<Config> {
+    let path = dir.join(CONFIG_FILE_NAME);
+    let content = fs::read_to_string(&path).map_err(|error| {
+        if error.kind() == io::ErrorKind::NotFound {
+            io::Error::new(
+                io::ErrorKind::NotFound,
+                format!("{CONFIG_FILE_NAME} not found. Run `documu init` first"),
+            )
+        } else {
+            error
+        }
+    })?;
+    serde_saphyr::from_str(&content)
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
 pub fn create_config_file(dir: &Path, config: &Config) -> io::Result<PathBuf> {
