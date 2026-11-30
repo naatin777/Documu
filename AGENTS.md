@@ -24,6 +24,7 @@
 - Commit Messageはなぜ変えたかを記述する
 - PR Titleは何をしたかを記述する
 - PRは`.github/pull_request_template.md`に従う
+- squashマージのcommit subjectは`(#N)`付きにする。`--subject`を指定する場合はPR番号を自分で含める
 - Branch名は`<種類>/<内容>`形式にする
 
 ## Available Skills
