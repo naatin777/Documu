@@ -12,3 +12,6 @@ jsonschema = { version = "=0.63.2", default-features = false }
 serde = { version = "=1.0.229", features = ["derive"] }
 serde-saphyr = { version = "=2.2.0", default-features = false, features = ["serialize", "deserialize"] }
 serde_json = "=1.0.154"
+
+[dev-dependencies]
+tempfile = "=3.27.0"
