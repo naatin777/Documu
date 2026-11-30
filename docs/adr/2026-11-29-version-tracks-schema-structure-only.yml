@@ -1,0 +1,24 @@
+version: 1
+title: versionは文書種類ごとのschemaが定める構造の版だけを表す
+context: |
+  Documuの文書はpurpose.ymlやglossary.ymlなどの文書種類ごとにschemaを持ち、各文書はversionフィールドを持つ。
+  schemaが定める構造は開発に伴って変わりうるが、内容の履歴はgitが管理している。
+  versionが内容と構造のどちらの版を示すか決まっていないと、番号をいつ増やすかを判断できず、読み手も番号の意味を一意に解釈できない。
+  構造の変化は文書種類ごとに独立している。
+decision: |
+  すべての文書のversionは、その文書種類のschemaが定める構造を後方互換性のない形で変更するときだけ増やし、内容の変更では増やさない。
+consequences:
+  positive:
+    - 文書を編集する人は内容だけを修正した変更ではversionを変えずに済む
+    - documu checkを使う人は、文書種類の現行versionと異なる文書をschema検証で拒否できる
+    - 新しい文書種類を追加する人は、その種類のversionを1から始められる
+  negative:
+    - versionだけでは内容の新しさや変更量を判断できず、内容の履歴はgitを読む必要がある
+    - 構造の変更が後方互換性を失わせるかは人間が判断する必要がある
+alternatives:
+  - alternative: 内容を変更するたびにversionを増やす
+    reason: Documuでは内容履歴をgitで管理しており、内容変更で番号が進むとversionが構造の版を示さなくなるため
+  - alternative: versionを持たない
+    reason: 番号がないと、構造が変わったときに、文書が現行構造の誤りなのか別の版の構造なのかを読み手が判断しにくいため
+  - alternative: すべての文書種類で共通の番号体系にする
+    reason: 文書種類ごとに構造の変化は独立しているため、ある種類だけの構造変更でも共通番号を上げる必要が生じ、番号が各文書種類の構造を示さなくなるため
