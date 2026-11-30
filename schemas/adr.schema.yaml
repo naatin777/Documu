@@ -3,13 +3,16 @@ title: Documu ADR
 description: |
   ある時点で下した設計判断とその理由を記録するADRのschema。
 
-  ADRはdocs/adr/ディレクトリに1判断1ファイルで置く。
-  ファイル名は `2025-11-30-yaml-over-markdown.yml` のように、判断を書いた日付と内容を表すslugをハイフンでつないだものにする。
-  ADRは不変の記録である。typoの修正はよいが、判断の内容を変えたくなったら既存のADRを書き換えず、新しいADRで置き換えてsuperseded_byで結ぶ。
+  ADRは `<docs_dir>/adr` に1判断1ファイルで置く。
+  混ぜると読めなくなるため、1つのADRに複数の判断を混ぜない。
+  ファイル名は `YYYY-MM-DD-slug.yml` 形式にする。
+  ADRは不変の記録である。
+  typoの修正以外は書き換えない。
+  判断を変えるときは新しいADRで置き換え、superseded_byにそのファイル名を書く。
 
-  ADRを書くのは、後戻りのコストが大きい・長く効く・プロジェクトに広く影響する判断。
+  ADRに書くのは、元に戻しにくく、影響が長く残り、広く及ぶ判断である。
   小さな修正、軽いリネーム、すぐ捨てる試作には書かない。
-  逆にこれらに該当する判断は、実装と同じタイミングで書く。後から書くとcontextを思い出せない。
+  後から書くと当時の状況を思い出せないため、実装と同じタイミングで書く。
 type: object
 additionalProperties: false
 required:
@@ -31,29 +34,27 @@ properties:
   title:
     description: |
       判断の内容を表す短い題名。
-      - 動詞や結論を含め、何を決めたかが読み取れる形にする
+      - 結論を含め、何を決めたかが読み取れる形にする
       - ファイル名のslugはこのtitleをもとに付ける
       × YAML形式の採用について（何を決めたか読み取れない）
-      ○ YAML over Markdown
+      ○ ドキュメント形式にYAMLを採用する
     $ref: "#/$defs/nonBlankString"
   context:
     description: |
       この判断が必要になった状況。読んだ人が当時の状況を再現できるように書く。
-      - 問題や痛み、現状、制約、何を優先するかを書く
-      - 結論や選択肢の比較ではなく、判断を強いられた状況を書く
-      - 短く強く書く。長くなったら複数の判断が混ざっている可能性を疑う
+      - 問題、現状、制約、何を優先するかを書く
+      - 結論や選択肢の比較ではなく、決める前の状況を書く
     $ref: "#/$defs/nonBlankString"
   decision:
     description: |
       何を決めたか。一文で言い切る。
-      - 「〜するかも」「〜の方向で」のような曖昧な形にしない
-      - どこまで適用するか、例外はあるかを添える
-      - 理由はcontextやalternativesが担うので、ここでは結論を確定させる
+      - 「〜するかも」「〜の方向で」「検討する」などの曖昧な形にせず、「〜する」と断定する
+      - 適用する範囲を書く。例外があればあわせて書く
+      - 理由はここに書かず、contextとalternativesに書く
     $ref: "#/$defs/nonBlankString"
   consequences:
     description: |
       この判断によって生じる結果。
-      メリットだけの作文にしない。痛みも書くことが判断の価値を上げる。
     type: object
     additionalProperties: false
     required:
@@ -63,7 +64,7 @@ properties:
       positive:
         description: |
           この判断によって得られるもの。
-          - 抽象的な効能ではなく、誰がどう楽になるかが観測できる記述にする
+          - 抽象的な効果ではなく、誰がどう楽になるかが観測できる記述にする
         type: array
         minItems: 1
         items:
@@ -71,8 +72,8 @@ properties:
       negative:
         description: |
           この判断によって失うもの、生じる痛み、運用の手間。
-          - 書けない場合は判断を疑う。痛みのない判断は比較ができていない可能性が高い
-          - 後から痛みが判明しても書き足さず、新しいADRかopen_questionsで扱う
+          - 痛みのない判断は比較が不十分な可能性があるため、書けない場合は判断を疑う
+          - 後から痛みが判明しても書き足さない
         type: array
         minItems: 1
         items:
@@ -80,8 +81,7 @@ properties:
   alternatives:
     description: |
       検討して却下した選択肢。
-      - 自明に見える判断ほど書く。「比較しなかった」と「比較して却下した」は後から読むと区別がつかない
-      - purpose.ymlのexisting_limitsと同じく、選択肢とその限界を対にして書く
+      - 当たり前に見える判断ほど書く。「比較しなかった」と「比較して却下した」は後から読むと区別がつかない
     type: array
     minItems: 1
     items:
@@ -98,12 +98,11 @@ properties:
         reason:
           description: |
             その選択肢を採用しなかった理由。
-            選択肢が悪いのではなく、このcontextでは適さないという形で書く。
+            選択肢が悪いのではなく、当時の状況では適さないという形で書く。
           $ref: "#/$defs/nonBlankString"
   superseded_by:
     description: |
-      この判断を置き換えた後のADRのファイル名。拡張子は除く。
-      例: このファイルを置き換えたのが2026-01-15-use-toml.ymlなら `2026-01-15-use-toml`
+      この判断を置き換えたADRのファイル名。
       置き換えられていなければ書かない。
     $ref: "#/$defs/nonBlankString"
 $defs:
