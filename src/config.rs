@@ -20,8 +20,8 @@ impl Config {
     }
 }
 
-pub fn load_config(dir: &Path) -> io::Result<Config> {
-    let path = dir.join(CONFIG_FILE_NAME);
+pub fn load_config(project_dir: &Path) -> io::Result<Config> {
+    let path = project_dir.join(CONFIG_FILE_NAME);
     let content = fs::read_to_string(&path).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
             io::Error::new(
@@ -36,8 +36,8 @@ pub fn load_config(dir: &Path) -> io::Result<Config> {
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-pub fn create_config_file(dir: &Path, config: &Config) -> io::Result<PathBuf> {
-    let path = dir.join(CONFIG_FILE_NAME);
+pub fn create_config_file(project_dir: &Path, config: &Config) -> io::Result<PathBuf> {
+    let path = project_dir.join(CONFIG_FILE_NAME);
     let yaml = serialize_config(config)?;
     let mut file = OpenOptions::new()
         .write(true)

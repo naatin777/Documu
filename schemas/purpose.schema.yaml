@@ -1,7 +1,7 @@
 $schema: "https://json-schema.org/draft/2020-12/schema"
 title: Documu purpose.yml
 description: |
-  プロジェクトの存在理由を表すpurpose.ymlのCore Schema。
+  プロジェクトの存在理由を表すpurpose.ymlのschema。
 
   このファイルはAIエージェントと人間の両方が読み、プロジェクトの判断基準とする。
   全体的な心得:
