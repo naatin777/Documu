@@ -1,14 +1,14 @@
 $schema: "https://json-schema.org/draft/2020-12/schema"
 title: Documu glossary.yml
 description: |
-  プロジェクトの語彙を一意に固定するglossary.ymlのschema。
+  Schema for `glossary.yml`, which defines the canonical project vocabulary.
 
-  このファイルはAIエージェントと人間の両方が読み、プロジェクトの語彙を一意に固定する。
-  存在するもの全部の目次ではなく、プロジェクトのモデルを構成し、一意の意味に固定する必要がある語だけを記録する。
-  全体的な心得:
-  - 用語は少なく保つ。モデルを説明するうえで意味を固定する必要がある語だけを定義する
-  - 定義は短く書く。長くなったら複数の概念が混ざっている可能性を疑う
-  - 類義語を網羅することが目的ではなく、使う表記を一意に決めることが目的
+  Both AI agents and humans read this file and use it as the source of truth for project terminology.
+  It is not an index of everything that exists; record only terms that constitute the project model and must have exactly one meaning.
+  General principles:
+  - Keep the vocabulary small. Define only terms whose meanings must be fixed to explain the model.
+  - Keep definitions short. If a definition becomes long, suspect that multiple concepts are mixed together.
+  - The goal is not to catalog synonyms, but to choose a single canonical form.
 type: object
 additionalProperties: false
 required:
@@ -17,37 +17,37 @@ required:
 properties:
   version:
     description: |
-      このファイル形式（スキーマ）のバージョン。
-      内容の変更では増えない。内容の履歴はgitが管理する。
-      構造に互換性のない変更が入るときだけ増える。通常は1のまま。
-      番号体系は文書の種類ごとに独立しており、purpose.ymlのversionとは関係がない。
+      The version of this file format (schema).
+      Do not increment it when the content changes; Git manages the content history.
+      Increment it only when the structure changes in a backward-incompatible way. It normally remains 1.
+      Version numbers are independent for each document type and are unrelated to the `version` in `purpose.yml`.
     type: integer
     const: 1
   terms:
     description: |
-      プロジェクトのモデルを構成し、コード・docs・設計判断で一意の意味で使う必要がある語の集合。
-      統制が必要な語がなければ空でよい。
+      The set of terms that constitute the project model and must be used with a single meaning in code, `docs`, and design decisions.
+      If no terms require standardization, it may be empty.
 
-      入れるのは、次のうち意味を固定しないと設計・実装・利用の判断がずれる語:
-      - モデル上のもの・型・役割
-      - 重要な操作
-      - 明示的なルール
-      - 高次の構造原則
-      - 繰り返し使うパターン名
+      Include terms whose meanings must be fixed to prevent decisions about design, implementation, and use from diverging:
+      - entities, types, and roles in the model
+      - important operations
+      - explicit rules
+      - high-level structural principles
+      - names of recurring patterns
 
-      入れないもの:
-      - その場限りの語
-      - インフラや実装都合だけの語
-      - 外部標準の意味をそのまま使うだけの語
-      - モデルを説明するうえで意味を固定する必要がない語
+      Do not include:
+      - one-off terms
+      - terms that exist only for infrastructure or implementation reasons
+      - terms that merely reuse their meaning from an external standard
+      - terms whose meanings do not need to be fixed to explain the model
 
-      ファイル名・コマンド名でもモデルの中核要素なら入れる。逆に概念風の名前でもモデルの中核でなければ入れない。
+      Include filenames and command names if they are core elements of the model. Conversely, do not include conceptual-sounding names unless they are core to the model.
 
-      用語は配列として書く。mappingのキーにはしない。
-      YAMLのmappingキーはスカラーとして型解釈され、JSON Schemaからはキーの元の型を検証できない。
-      そのためtrueや1のような表記を文字列の用語として確実に扱えない。termフィールドなら文字列であることをschemaで検証できる。
-      同じtermを2回書かない。重複はcheckがエラーにする。
-      順序に意味はないが、人間が読みやすい順に並べる。
+      Write terms as an array. Do not use mapping keys.
+      YAML mapping keys lose their original scalar type when converted to JSON object keys, so JSON Schema cannot validate that they were written as strings.
+      As a result, notations such as `true` or `1` cannot be reliably distinguished from string terms. Using a `term` field allows the schema to validate that terms are strings.
+      Do not write the same term twice; the `documu check` command reports duplicates as errors.
+      Order carries no meaning, but arrange terms for human readability.
     type: array
     items:
       type: object
@@ -58,28 +58,28 @@ properties:
       properties:
         term:
           description: |
-            正しい用語の表記。
-            - コード・コマンド・ファイルに対応する語は、その表記と完全一致させる
-            - 日本語に訳さず、コードやファイルの表記をそのまま使う
-            - 対応する実体がない語は、プロジェクト内で一意に検索できる表記に固定する
+            The canonical form of the term.
+            - For terms corresponding to code, commands, or files, match the form of the corresponding entity exactly.
+            - Do not translate such terms; use the exact form used in the code or files.
+            - If a term has no corresponding entity, choose a form that is unique and searchable within the project.
           $ref: "#/$defs/nonBlankString"
         definition:
           description: |
-            その用語がこのプロジェクトのモデル内で何を意味し、どういう役割を持つか。
-            - 辞書的な一般意味ではなく、このプロジェクトでの意味を書く
-            - 対象の構造や操作方法ではなく、人間とAIが判断に使う役割を書く
-            - 他の用語を使う場合はtermと完全一致させる
-            例: docsに関する機械検証を担うdocumuのサブコマンド。
+            What the term means within this project's model and what role it plays.
+            - Write the meaning in this project, not a general dictionary definition.
+            - Write the role that humans and AI agents use when making decisions, not the entity's structure or how to use it.
+            - When referring to another term, use its `term` value exactly.
+            Example: A `documu` subcommand that performs machine validation of `docs`.
           $ref: "#/$defs/nonBlankString"
         avoid_terms:
           description: |
-            この用語を指すときに使ってはいけない語の集合。
-            - 同義語やaliasではない。使ってよい語をここに書かない
-            - 語句そのものを全面的に禁止するものではない。別の意味で使う分には対象外
-            - 理由には、その語がなぜ混乱や不一致を生むかを書く
-            - 同じtermを2回書かない。重複はcheckがエラーにする
-            - 日付は書かない。変更履歴はgitが管理する
-            表記をmappingのキーにせず、正しい用語と同じくtermフィールドに書く。
+            Terms that must not be used to refer to this term.
+            - This field is for prohibited forms, not acceptable synonyms or aliases.
+            - This does not prohibit these words in all contexts; they may still be used with different meanings.
+            - In `reason`, write why the term creates confusion or inconsistency.
+            - Do not write the same term twice; the `documu check` command reports duplicates as errors.
+            - Do not write dates. Git manages change history.
+            Write the form in a `term` field rather than as a mapping key, just as for canonical terms.
           type: array
           minItems: 1
           items:
@@ -91,20 +91,20 @@ properties:
             properties:
               term:
                 description: |
-                  使ってはいけない語の表記。
-                  文字列として正確に書く。`true` や `1` のような表記は必要に応じて引用符で囲む。
+                  The form of a term that must not be used.
+                  Write it exactly as a string. Quote notations such as `true` or `1` when necessary.
                 $ref: "#/$defs/nonBlankString"
               reason:
                 description: |
-                  その語を使わない理由。
-                  どのような混乱や不一致を生むかを書く。
+                  Why that term must not be used.
+                  Write what confusion or inconsistency it creates.
                 $ref: "#/$defs/nonBlankString"
   open_questions:
     description: |
-      後で決める事項。結論が出ていないが意識している事項を書く。
-      - 答えが出たらここから削除し、必要に応じて他の項目へ反映する
-      × 用語とコードの対応をどう検証するか検討する（検討自体を書いている）
-      ○ 用語とコードの対応をどう検証するか（問いを書く）
+      Known but unresolved questions.
+      - Remove a question once it is answered, and reflect the answer in other sections as needed.
+      Avoid: Consider how to validate the correspondence between terms and code (describes consideration rather than asking the question)
+      Prefer: How should the correspondence between terms and code be validated? (asks the question)
     type: array
     minItems: 1
     items:
