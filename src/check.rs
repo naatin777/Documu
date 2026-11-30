@@ -1,5 +1,6 @@
 use crate::config::load_config;
 use crate::docs::{DOCUMENT_TYPES, GLOSSARY_FILE_NAME};
+use jsonschema::paths::Location;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs;
@@ -92,12 +93,13 @@ fn validate_glossary_uniqueness(instance: &Value) -> io::Result<()> {
     let Some(terms) = instance.get("terms").and_then(Value::as_array) else {
         return Ok(());
     };
-    let mut errors = duplicate_term_errors(terms, "/terms", "term name");
+    let terms_location = Location::new().join("terms");
+    let mut errors = duplicate_term_errors(terms, &terms_location, "term name");
     for (index, entry) in terms.iter().enumerate() {
         if let Some(avoid_terms) = entry.get("avoid_terms").and_then(Value::as_array) {
             errors.extend(duplicate_term_errors(
                 avoid_terms,
-                &format!("/terms/{index}/avoid_terms"),
+                &terms_location.join(index).join("avoid_terms"),
                 "avoid term",
             ));
         }
@@ -114,7 +116,7 @@ fn validate_glossary_uniqueness(instance: &Value) -> io::Result<()> {
 
 fn duplicate_term_errors(
     entries: &[Value],
-    path_prefix: &str,
+    location: &Location,
     duplicate_kind: &str,
 ) -> Vec<String> {
     let mut seen = BTreeMap::new();
@@ -123,12 +125,13 @@ fn duplicate_term_errors(
         .enumerate()
         .filter_map(|(index, entry)| {
             let term = entry.get("term").and_then(Value::as_str)?;
-            if let Some(first_index) = seen.get(term) {
+            let path = location.join(index).join("term");
+            if let Some(first_path) = seen.get(term) {
                 Some(format!(
-                    "duplicate {duplicate_kind} at {path_prefix}/{index}/term: {term} (first defined at {path_prefix}/{first_index}/term)"
+                    "duplicate {duplicate_kind} at {path}: {term} (first defined at {first_path})"
                 ))
             } else {
-                seen.insert(term, index);
+                seen.insert(term, path);
                 None
             }
         })
