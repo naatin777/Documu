@@ -30,10 +30,8 @@ pub fn run() -> io::Result<()> {
 }
 
 fn validate_purpose(content: &str) -> io::Result<()> {
-    let instance: Value = serde_saphyr::from_str(content)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
-    let schema: Value = serde_saphyr::from_str(PURPOSE_SCHEMA_YAML)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))?;
+    let instance: Value = parse_yaml(content)?;
+    let schema: Value = parse_yaml(PURPOSE_SCHEMA_YAML)?;
     let validator = jsonschema::validator_for(&schema)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
 
@@ -49,6 +47,17 @@ fn validate_purpose(content: &str) -> io::Result<()> {
             errors.join("\n"),
         ))
     }
+}
+
+fn parse_yaml(content: &str) -> io::Result<Value> {
+    serde_saphyr::from_str_with_options(
+        content,
+        serde_saphyr::options! {
+            strict_booleans: true,
+            underscored_numbers_as_strings: true,
+        },
+    )
+    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
 #[cfg(test)]
@@ -97,6 +106,39 @@ mod tests {
         let unknown = VALID.to_string() + "unknown_field: x\n";
 
         assert!(validate_purpose(&unknown).is_err());
+    }
+
+    #[test]
+    fn yaml_11_boolean_spellings_are_strings() {
+        for spelling in ["y", "n", "yes", "no", "on", "off"] {
+            let value = parse_yaml(&format!("value: {spelling}\n")).unwrap();
+
+            assert_eq!(value["value"], Value::String(spelling.to_string()));
+        }
+    }
+
+    #[test]
+    fn yaml_12_boolean_spellings_are_booleans() {
+        for spelling in ["true", "True", "TRUE", "false", "False", "FALSE"] {
+            let value = parse_yaml(&format!("value: {spelling}\n")).unwrap();
+            let expected = spelling.eq_ignore_ascii_case("true");
+
+            assert_eq!(value["value"], Value::Bool(expected));
+        }
+    }
+
+    #[test]
+    fn underscored_numbers_are_strings() {
+        let value = parse_yaml("value: 1_000\n").unwrap();
+
+        assert_eq!(value["value"], Value::String("1_000".to_string()));
+    }
+
+    #[test]
+    fn plain_numbers_are_numbers() {
+        let value = parse_yaml("value: 1000\n").unwrap();
+
+        assert_eq!(value["value"], Value::from(1000));
     }
 
     #[test]
