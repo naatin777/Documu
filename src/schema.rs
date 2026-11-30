@@ -1,0 +1,52 @@
+use crate::docs::{ADR_SCHEMA_YAML, GLOSSARY_SCHEMA_YAML, PURPOSE_SCHEMA_YAML};
+use clap::Subcommand;
+use std::io::{self, Write};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Subcommand)]
+pub enum SchemaType {
+    #[command(about = "Print the purpose.yml schema")]
+    Purpose,
+    #[command(about = "Print the glossary.yml schema")]
+    Glossary,
+    #[command(about = "Print the ADR schema")]
+    Adr,
+}
+
+impl SchemaType {
+    fn yaml(self) -> &'static str {
+        match self {
+            Self::Purpose => PURPOSE_SCHEMA_YAML,
+            Self::Glossary => GLOSSARY_SCHEMA_YAML,
+            Self::Adr => ADR_SCHEMA_YAML,
+        }
+    }
+}
+
+pub fn write_schema(schema_type: SchemaType, writer: &mut impl Write) -> io::Result<()> {
+    writer.write_all(schema_type.yaml().as_bytes())
+}
+
+pub fn run(schema_type: SchemaType) -> io::Result<()> {
+    write_schema(schema_type, &mut io::stdout().lock())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn returns_schema_for_each_type() {
+        assert_eq!(SchemaType::Purpose.yaml(), PURPOSE_SCHEMA_YAML);
+        assert_eq!(SchemaType::Glossary.yaml(), GLOSSARY_SCHEMA_YAML);
+        assert_eq!(SchemaType::Adr.yaml(), ADR_SCHEMA_YAML);
+    }
+
+    #[test]
+    fn writes_schema_verbatim() {
+        let mut output = Vec::new();
+
+        write_schema(SchemaType::Purpose, &mut output).unwrap();
+
+        assert_eq!(output, PURPOSE_SCHEMA_YAML.as_bytes());
+    }
+}
