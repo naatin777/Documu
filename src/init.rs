@@ -4,8 +4,8 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 pub fn run(docs_dir: &str) -> io::Result<()> {
-    let dir = std::env::current_dir()?;
-    let existing = existing_init_files(&dir, docs_dir);
+    let project_dir = std::env::current_dir()?;
+    let existing = existing_init_files(&project_dir, docs_dir);
     if !existing.is_empty() {
         let names = existing
             .iter()
@@ -17,11 +17,11 @@ pub fn run(docs_dir: &str) -> io::Result<()> {
             format!("files already exist: {names}"),
         ));
     }
-    create_config_file(&dir, &Config::new(docs_dir))?;
-    create_docs_scaffold(&dir, docs_dir).map(|_| ())
+    create_config_file(&project_dir, &Config::new(docs_dir))?;
+    create_docs_scaffold(&project_dir, docs_dir).map(|_| ())
 }
 
-fn existing_init_files(dir: &Path, docs_dir: &str) -> Vec<PathBuf> {
+fn existing_init_files(project_dir: &Path, docs_dir: &str) -> Vec<PathBuf> {
     let mut paths = vec![PathBuf::from(CONFIG_FILE_NAME)];
     paths.extend(
         DOCUMENT_TYPES
@@ -30,7 +30,7 @@ fn existing_init_files(dir: &Path, docs_dir: &str) -> Vec<PathBuf> {
     );
     paths
         .into_iter()
-        .filter(|path| dir.join(path).exists())
+        .filter(|path| project_dir.join(path).exists())
         .collect()
 }
 

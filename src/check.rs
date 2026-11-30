@@ -7,12 +7,12 @@ use std::io;
 use std::path::Path;
 
 pub fn run() -> io::Result<()> {
-    let dir = std::env::current_dir()?;
-    let config = load_config(&dir)?;
+    let project_dir = std::env::current_dir()?;
+    let config = load_config(&project_dir)?;
     let mut errors = Vec::new();
     for document in DOCUMENT_TYPES {
         if let Err(error) = check_document(
-            &dir,
+            &project_dir,
             &config.docs_dir,
             document.file_name,
             document.schema_yaml,
@@ -34,12 +34,12 @@ pub fn run() -> io::Result<()> {
 }
 
 fn check_document(
-    dir: &Path,
+    project_dir: &Path,
     docs_dir: &str,
     file_name: &str,
     schema_yaml: &str,
 ) -> io::Result<()> {
-    let path = dir.join(docs_dir).join(file_name);
+    let path = project_dir.join(docs_dir).join(file_name);
     let content = fs::read_to_string(&path).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
             io::Error::new(
