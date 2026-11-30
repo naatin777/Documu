@@ -1,0 +1,19 @@
+version: 1
+terms:
+  - term: ADR
+    definition: ある時点で下した設計判断とその理由を記録する文書種類。現在の判断基準ではなく、判断の経緯を残す。
+  - term: check
+    definition: docsに関する機械検証を担うdocumuのサブコマンド。
+    avoid_terms:
+      - term: validate
+        reason: schema検証だけでなく整合チェック全体を含むため、サブコマンド名としては使わない
+  - term: docs
+    definition: Documuが管理し、AIと人間がプロジェクトの判断に使う構造化文書の集合。
+  - term: glossary.yml
+    definition: プロジェクトの語彙の意味と表記を一意に固定する文書種類。
+  - term: purpose.yml
+    definition: プロジェクトの存在理由、解決する問題、判断基準を保持する文書種類。
+open_questions:
+  - docs内で使われた用語をどの精度で機械検出するか
+  - avoid_termsの違反を文脈を考慮してどう機械検出するか
+  - 実装上の対応物がある用語の存在をどう検証するか

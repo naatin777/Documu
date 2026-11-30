@@ -1,5 +1,5 @@
 use crate::config::{CONFIG_FILE_NAME, Config, create_config_file};
-use crate::docs::{DOC_FILE_NAMES, create_docs_scaffold};
+use crate::docs::{DOCUMENT_TYPES, create_docs_scaffold};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -24,9 +24,9 @@ pub fn run(docs_dir: &str) -> io::Result<()> {
 fn existing_init_files(dir: &Path, docs_dir: &str) -> Vec<PathBuf> {
     let mut paths = vec![PathBuf::from(CONFIG_FILE_NAME)];
     paths.extend(
-        DOC_FILE_NAMES
+        DOCUMENT_TYPES
             .iter()
-            .map(|name| Path::new(docs_dir).join(name)),
+            .map(|document| Path::new(docs_dir).join(document.file_name)),
     );
     paths
         .into_iter()

@@ -1,0 +1,115 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+title: Documu glossary.yml
+description: |
+  プロジェクトの語彙を一意に固定するglossary.ymlのschema。
+
+  このファイルはAIエージェントと人間の両方が読むcontrolled vocabularyである。
+  存在するもの全部の目次ではなく、プロジェクトのモデルを構成し、一意の意味に固定する必要がある語だけを記録する。
+  全体的な心得:
+  - 用語は少なく保つ。モデルを説明するうえで意味を固定する必要がある語だけを定義する
+  - 定義は短く書く。長くなったら複数の概念が混ざっている可能性を疑う
+  - 類義語を網羅することが目的ではなく、使う表記を一意に決めることが目的
+type: object
+additionalProperties: false
+required:
+  - version
+  - terms
+properties:
+  version:
+    description: |
+      このファイル形式（スキーマ）のバージョン。
+      内容の変更では増えない。内容の履歴はgitが管理する。
+      構造に互換性のない変更が入るときだけ増える。通常は1のまま。
+      番号体系は文書の種類ごとに独立しており、purpose.ymlのversionとは関係がない。
+    type: integer
+    const: 1
+  terms:
+    description: |
+      プロジェクトのモデルを構成し、コード・docs・設計判断で一意の意味で使う必要がある語の集合。
+      統制が必要な語がなければ空でよい。
+
+      入れるのは、次のうち意味を固定しないと設計・実装・利用の判断がずれる語:
+      - モデル上のもの・型・役割
+      - 重要な操作
+      - 明示的なルール
+      - 高次の構造原則
+      - 繰り返し使うパターン名
+
+      入れないもの:
+      - その場限りの語
+      - インフラや実装都合だけの語
+      - 外部標準の意味をそのまま使うだけの語
+      - モデルを説明するうえで意味を固定する必要がない語
+
+      ファイル名・コマンド名でもモデルの中核要素なら入れる。逆に概念風の名前でもモデルの中核でなければ入れない。
+
+      用語は配列として書く。mappingのキーにはしない。
+      YAMLのmappingキーはスカラーとして型解釈され、JSON Schemaからはキーの元の型を検証できない。
+      そのためtrueや1のような表記を文字列の用語として確実に扱えない。termフィールドなら文字列であることをschemaで検証できる。
+      同じtermを2回書かない。重複はcheckがエラーにする。
+      順序に意味はないが、人間が読みやすい順に並べる。
+    type: array
+    items:
+      type: object
+      additionalProperties: false
+      required:
+        - term
+        - definition
+      properties:
+        term:
+          description: |
+            正しい用語の表記。
+            - コード・コマンド・ファイルに対応する語は、その表記と完全一致させる
+            - 日本語に訳さず、コードやファイルの表記をそのまま使う
+            - 対応する実体がない語は、プロジェクト内で一意に検索できる表記に固定する
+          $ref: "#/$defs/nonBlankString"
+        definition:
+          description: |
+            その用語がこのプロジェクトのモデル内で何を意味し、どういう役割を持つか。
+            - 辞書的な一般意味ではなく、このプロジェクトでの意味を書く
+            - 対象の構造や操作方法ではなく、人間とAIが判断に使う役割を書く
+            - 他の用語を使う場合はtermと完全一致させる
+            例: docsに関する機械検証を担うdocumuのサブコマンド。
+          $ref: "#/$defs/nonBlankString"
+        avoid_terms:
+          description: |
+            この用語を指すときに使ってはいけない語の集合。
+            - 同義語やaliasではない。使ってよい語をここに書かない
+            - 語句そのものを全面的に禁止するものではない。別の意味で使う分には対象外
+            - 理由には、その語がなぜ混乱や不一致を生むかを書く
+            - 同じtermを2回書かない。重複はcheckがエラーにする
+            - 日付は書かない。変更履歴はgitが管理する
+            表記をmappingのキーにせず、正しい用語と同じくtermフィールドに書く。
+          type: array
+          minItems: 1
+          items:
+            type: object
+            additionalProperties: false
+            required:
+              - term
+              - reason
+            properties:
+              term:
+                description: |
+                  使ってはいけない語の表記。
+                  文字列として正確に書く。trueや1のような表記は必要に応じてquoteする。
+                $ref: "#/$defs/nonBlankString"
+              reason:
+                description: |
+                  その語を使わない理由。
+                  どのような混乱や不一致を生むかを書く。
+                $ref: "#/$defs/nonBlankString"
+  open_questions:
+    description: |
+      後で決める事項。結論が出ていないが意識している事項を書く。
+      - 答えが出たらここから削除し、必要に応じて他の項目へ反映する
+      × 用語とコードの対応をどう検証するか検討する（検討自体を書いている）
+      ○ 用語とコードの対応をどう検証するか（問いを書く）
+    type: array
+    minItems: 1
+    items:
+      $ref: "#/$defs/nonBlankString"
+$defs:
+  nonBlankString:
+    type: string
+    pattern: "\\S"

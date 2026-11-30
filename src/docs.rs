@@ -4,13 +4,30 @@ use std::path::{Path, PathBuf};
 
 pub const GLOSSARY_FILE_NAME: &str = "glossary.yml";
 pub const PURPOSE_FILE_NAME: &str = "purpose.yml";
-pub const DOC_FILE_NAMES: [&str; 2] = [GLOSSARY_FILE_NAME, PURPOSE_FILE_NAME];
+pub const GLOSSARY_SCHEMA_YAML: &str = include_str!("../schemas/glossary.schema.yaml");
+pub const PURPOSE_SCHEMA_YAML: &str = include_str!("../schemas/purpose.schema.yaml");
+
+pub struct DocumentType {
+    pub file_name: &'static str,
+    pub schema_yaml: &'static str,
+}
+
+pub const DOCUMENT_TYPES: [DocumentType; 2] = [
+    DocumentType {
+        file_name: GLOSSARY_FILE_NAME,
+        schema_yaml: GLOSSARY_SCHEMA_YAML,
+    },
+    DocumentType {
+        file_name: PURPOSE_FILE_NAME,
+        schema_yaml: PURPOSE_SCHEMA_YAML,
+    },
+];
 
 pub fn create_docs_scaffold(project_dir: &Path, docs_dir: &str) -> io::Result<PathBuf> {
     let dir = project_dir.join(docs_dir);
     fs::create_dir_all(&dir)?;
-    for name in DOC_FILE_NAMES {
-        create_empty_file(&dir.join(name), name)?;
+    for document in DOCUMENT_TYPES {
+        create_empty_file(&dir.join(document.file_name), document.file_name)?;
     }
     Ok(dir)
 }
@@ -56,8 +73,8 @@ mod tests {
         let docs = create_docs_scaffold(&dir, "docs").unwrap();
 
         assert_eq!(docs, dir.join("docs"));
-        for name in DOC_FILE_NAMES {
-            let content = fs::read_to_string(docs.join(name)).unwrap();
+        for document in DOCUMENT_TYPES {
+            let content = fs::read_to_string(docs.join(document.file_name)).unwrap();
             assert!(content.is_empty());
         }
         fs::remove_dir_all(dir).unwrap();
