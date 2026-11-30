@@ -1,8 +1,8 @@
 version: 1
 title: docsの文書フォーマットにYAMLを採用する
 context: |
-  Documuはpurpose、glossary、ADRなどの文書をAIエージェントと人間が読み書きし、documu checkが機械的に構造を検証する。
-  文書フォーマットには、schemaで構造を機械検証できることと、AIエージェントと人間が効率よく正確に読み書きできることが求められる。
+  Documuはpurpose、glossary、ADRなどの文書をAIエージェントが中心となって読み書きし、人間の手書きはあまり想定しない。documu checkが機械的に構造を検証する。
+  文書フォーマットには、schemaで構造を機械検証できることと、AIエージェントが効率よく正確に読み書きできることが求められる。
   検証可能性と読み書きの効率はどちらも中核の要件であり、一方を犠牲にできない。
   文書の内容は判断や語彙のような構造化された項目であり、自由な散文ではない。
 decision: |
@@ -16,9 +16,10 @@ consequences:
     - 人間が手で編集するとき、インデントや引用符のルールを意識する必要があり、誤りはそのままパースエラーになる。読み書きのしやすさではMarkdownに劣り、contextのような長い文章はblock scalarで書く必要がある
     - yes/no/on/offを真偽値とみなすYAML 1.1系のparserなど、暗黙の型推論で意図しない型に読まれる危険があり、スカラーの解釈ルールを別途定めてparserを設定する必要がある
     - YAMLの仕様は複雑でparser間の挙動に差があり、どのsubsetを有効とするかをDocumu側で定義する必要がある
+    - AGENTS.mdやllms.txtのようなAIエージェント向け文書の慣習はMarkdownなので、AIエージェントや人間はDocumuの文書を扱うためにschemaを読むなどプロジェクト固有の手順を必要とする
 alternatives:
   - alternative: Markdown(MADRなどのテンプレート形式)
-    reason: ADRの記録ではMarkdownが事実標準で、人間の読み書きでは最も楽だが、散文はschema検証できず、必須項目の抜け漏れが文章に紛れて機械的に検出できない。構造とguidanceを分離して機械検証するという要件を満たさなかったため
+    reason: ADRの記録に限らずAGENTS.mdやllms.txtなどAIエージェント向け文書のエコシステムでもMarkdownが事実標準で、人間の読み書きも最も楽だが、散文はschema検証できず、必須項目の抜け漏れが文章に紛れて機械的に検出できない。構造とguidanceを分離して機械検証するという要件を満たさなかったため
   - alternative: Markdown + YAML frontmatter
     reason: docs-as-codeで広く使われるパターンだが、機械検証できるのはfrontmatterのmetadataだけで、判断や語彙を書く本文は検証できない散文のまま残る。1ファイルに2つの言語が混在し、AIが書く形式も曖昧になるため
   - alternative: MDX
