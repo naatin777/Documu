@@ -92,32 +92,14 @@ fn validate_glossary_uniqueness(instance: &Value) -> io::Result<()> {
     let Some(terms) = instance.get("terms").and_then(Value::as_array) else {
         return Ok(());
     };
-    let mut seen = BTreeMap::new();
-    let mut errors = Vec::new();
+    let mut errors = duplicate_term_errors(terms, "/terms", "term name");
     for (index, entry) in terms.iter().enumerate() {
-        if let Some(term) = entry.get("term").and_then(Value::as_str) {
-            if let Some(first_index) = seen.get(term) {
-                errors.push(format!(
-                    "duplicate term name at /terms/{index}/term: {term} (first defined at /terms/{first_index}/term)"
-                ));
-            } else {
-                seen.insert(term, index);
-            }
-        }
         if let Some(avoid_terms) = entry.get("avoid_terms").and_then(Value::as_array) {
-            let mut seen_avoid_terms = BTreeMap::new();
-            for (avoid_index, avoid_term) in avoid_terms.iter().enumerate() {
-                let Some(term) = avoid_term.get("term").and_then(Value::as_str) else {
-                    continue;
-                };
-                if let Some(first_index) = seen_avoid_terms.get(term) {
-                    errors.push(format!(
-                        "duplicate avoid term at /terms/{index}/avoid_terms/{avoid_index}/term: {term} (first defined at /terms/{index}/avoid_terms/{first_index}/term)"
-                    ));
-                } else {
-                    seen_avoid_terms.insert(term, avoid_index);
-                }
-            }
+            errors.extend(duplicate_term_errors(
+                avoid_terms,
+                &format!("/terms/{index}/avoid_terms"),
+                "avoid term",
+            ));
         }
     }
     if errors.is_empty() {
@@ -128,6 +110,29 @@ fn validate_glossary_uniqueness(instance: &Value) -> io::Result<()> {
             errors.join("\n"),
         ))
     }
+}
+
+fn duplicate_term_errors(
+    entries: &[Value],
+    path_prefix: &str,
+    duplicate_kind: &str,
+) -> Vec<String> {
+    let mut seen = BTreeMap::new();
+    entries
+        .iter()
+        .enumerate()
+        .filter_map(|(index, entry)| {
+            let term = entry.get("term").and_then(Value::as_str)?;
+            if let Some(first_index) = seen.get(term) {
+                Some(format!(
+                    "duplicate {duplicate_kind} at {path_prefix}/{index}/term: {term} (first defined at {path_prefix}/{first_index}/term)"
+                ))
+            } else {
+                seen.insert(term, index);
+                None
+            }
+        })
+        .collect()
 }
 
 fn parse_yaml(content: &str) -> io::Result<Value> {
