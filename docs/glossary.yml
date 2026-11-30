@@ -13,6 +13,8 @@ terms:
     definition: プロジェクトの語彙の意味と表記を一意に固定する文書種類。
   - term: purpose.yml
     definition: プロジェクトの存在理由、解決する問題、判断基準を保持する文書種類。
+  - term: schema
+    definition: docsの構造と記述ルールを定め、機械検証と文書作成の判断基準として使う正本。
 open_questions:
   - docs内で使われた用語をどの精度で機械検出するか
   - avoid_termsの違反を文脈を考慮してどう機械検出するか
