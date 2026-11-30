@@ -1,12 +1,12 @@
 $schema: "https://json-schema.org/draft/2020-12/schema"
 title: Documu purpose.yml
 description: |
-  プロジェクトの存在理由を表すpurpose.ymlのschema。
+  Schema for `purpose.yml`, which states why the project exists.
 
-  このファイルはAIエージェントと人間の両方が読み、プロジェクトの判断基準とする。
-  全体的な心得:
-  - 各項目は短く書く。長文を書きたくなったら項目の粒度を疑う
-  - 抽象的な方針ではなく、具体的で観測できる記述にする
+  Both AI agents and humans read this file and use it as the basis for project decisions.
+  General principles:
+  - Keep each item short. If you feel the need to write at length, question the granularity of the item.
+  - Write concrete, observable statements rather than abstract policies.
 type: object
 additionalProperties: false
 required:
@@ -19,31 +19,31 @@ required:
 properties:
   version:
     description: |
-      このファイル形式（スキーマ）のバージョン。
-      内容の変更では増えない。内容の履歴はgitが管理する。
-      構造に互換性のない変更が入るときだけ増える。通常は1のまま。
-      番号体系は文書の種類ごとに独立しており、glossary.ymlのversionとは関係がない。
+      The version of this file format (schema).
+      Do not increment it when the content changes; Git manages the content history.
+      Increment it only when the structure changes in a backward-incompatible way. It normally remains 1.
+      Version numbers are independent for each document type and are unrelated to the `version` in `glossary.yml`.
     type: integer
     const: 1
   summary:
     description: |
-      プロジェクトの目的を一行で表す。
-      何をするかではなく、誰のどんな状態を変えるかを書く。
-      例: AIエージェントと人間の認識のズレを防ぐ
+      A one-line statement of the project's purpose.
+      Describe whose state should change and how, rather than what the project does.
+      Example: Prevent mismatches in understanding between AI agents and humans.
     $ref: "#/$defs/nonBlankString"
   audience:
     description: |
-      誰のためにこのプロジェクトが存在するか。
-      failuresの「誰が困るか」、targetの「誰がどう振る舞えるようになるか」の主語になる。
-      - 判断に迷ったときに「誰の利益を優先するか」の根拠になる粒度で書く
-      - 広すぎる対象は判断材料にならない
-      × ユーザー（誰でもありうるので判断に使えない）
-      ○ AIコーディングエージェントを日常的に使う開発者やチーム
+      Who this project exists for.
+      This defines who is affected in `failures` and who can act differently in `target`.
+      - Write at a granularity that provides a basis for deciding whose interests to prioritize when a decision is difficult.
+      - An overly broad audience cannot guide decisions.
+      Avoid: users (could be anyone, so it cannot guide decisions)
+      Prefer: developers and teams who use AI coding agents daily
     $ref: "#/$defs/nonBlankString"
   problem:
     description: |
-      解決したい問題の論理。
-      ここには今の世界の事実だけを書き、解決策には触れない。
+      The logical structure of the problem to solve.
+      Write only facts about the current world here; do not mention solutions.
     type: object
     additionalProperties: false
     required:
@@ -53,31 +53,30 @@ properties:
     properties:
       failures:
         description: |
-          実際に起きている（または起きうる）失敗の具体例。
-          - 抽象的な問題意識ではなく、誰が・何を・どう困るかが観測できる出来事にする
-          - 解決策や既存手段への言及は書かず、問題として中立な記述にする
-          - 具体例は多いほうがAIの判断材料になる
-          例: AIエージェントがプロジェクトの目的を知らず、スコープ外の機能を実装してしまう
+          Concrete examples of current or potential failures.
+          - Write each failure as an observable event that shows who is affected, what happens, and how they are harmed, not as an abstract problem statement.
+          - Do not mention solutions or existing approaches; describe the problem neutrally.
+          - More concrete examples help AI agents make better decisions.
+          Example: An AI agent does not know the project's purpose and implements out-of-scope functionality.
         type: array
         minItems: 1
         items:
           $ref: "#/$defs/nonBlankString"
       root_cause:
         description: |
-          失敗が繰り返される構造的な原因。
-          - failuresの言い換えではなく、すべてのfailuresを同時に説明できる原因に絞る
-          - 「なぜ繰り返されるのか」のメカニズムを説明する
-          - 書けない場合はfailuresが症状でしかない可能性を疑い、掘り下げる
-          例: 判断の理由が構造化されて残る場所がなく、人間の記憶と会話に依存しているため
+          The structural cause that makes the failures repeat.
+          - Do not merely restate `failures`; focus on a cause that can explain all of the failures at once.
+          - Explain the mechanism behind why they keep happening.
+          - If you cannot write it, suspect that the failures are only symptoms and dig deeper.
+          Example: There is no place where the reasons behind decisions are preserved in a structured form, so decisions depend on human memory and conversation.
         $ref: "#/$defs/nonBlankString"
       existing_limits:
         description: |
-          既存の手段とその限界。
-          読み手が「それを使えばいいのでは」と思いつきそうな、
-          同じ問題を解決しようとする代替手段を挙げ、
-          なぜこの問題を防げないのかを示す。
-          READMEやAGENTS.mdのような、目的の異なる隣接する道具は含めない。
-          複数のバリアントがある手段では、バリアントに共通する本質的な限界に絞る。
+          Existing approaches and their limitations.
+          List alternative approaches that attempt to solve the same problem and are likely to make readers ask, "Why not just use that?"
+          For each approach, show why it cannot prevent this problem.
+          Do not include adjacent tools with different purposes, such as `README` or `AGENTS.md`.
+          For an approach with multiple variants, focus on the essential limitation shared by those variants.
         type: array
         minItems: 1
         items:
@@ -89,21 +88,21 @@ properties:
           properties:
             approach:
               description: |
-                既存の手段の名前。
-                ツール名や運用の名前を具体的に書く。
-                例: NotionやWikiなどのナレッジベース
+                The name of an existing approach.
+                Write the specific name of the tool or practice.
+                Example: knowledge bases such as Notion or wikis
               $ref: "#/$defs/nonBlankString"
             limitation:
               description: |
-                その手段でこの問題を防げない理由。
-                手段の一般的な欠点ではなく、このproblemを防げない理由に絞る。
-                × Markdownは管理しにくい（一般的すぎる）
-                ○ 自由記述で構造を強制できず、必須項目の欠落を検証できない
+                Why this approach cannot prevent the problem described in `problem`.
+                Focus on why it cannot prevent that problem, not on general drawbacks of the approach.
+                Avoid: Markdown is hard to manage (too general)
+                Prefer: It relies on free-form text and cannot enforce structure, so it cannot detect missing required fields.
               $ref: "#/$defs/nonBlankString"
   target:
     description: |
-      目指す状態の論理。
-      problemが解消された世界がどうなっているかを書く。
+      The logical structure of the desired state.
+      Describe what the world looks like when the problem has been resolved.
     type: object
     additionalProperties: false
     required:
@@ -112,42 +111,42 @@ properties:
     properties:
       change:
         description: |
-          何が変わるようにするべきか。
-          実装や機能ではなく、誰がどう振る舞えるようになるかという世界の状態を書く。
-          例: プロジェクトの目的や判断が構造化されたファイルに集約され、AIも人間も同じものを読んで判断できる状態になる
+          What should change.
+          Describe a state of the world—who can act differently and how—rather than an implementation or feature.
+          Example: The project's purpose and decisions are consolidated in structured files, so both AI agents and humans can read the same source when making decisions.
         $ref: "#/$defs/nonBlankString"
       criteria:
         description: |
-          targetの状態になったと判断するための基準。
-          - 手段や活動ではなく、観測可能な状態や振る舞いで書く（作って出荷できるものは基準ではない）
-          - 「〜している」「〜いない」の状態の形で書き、到達した世界で常態としてどうなっているかを描く。
-            「必要がない」などの表現は程度が読み手によって変わるため避ける
-          - 第三者が後から確認できるものにする
-          - failuresの各項目が解消された状態と対応しているとよい
-          × CLIがエラーを検出できる（手段の存在であり、成果ではない）
-          ○ docsの論点の抜け漏れは残ったまま使われていない（世界の状態）
+          Criteria for determining that the `target` state has been reached.
+          - Write observable states or behaviors, not methods or activities (something that can be built and shipped is not a criterion).
+          - Use forms such as "is" or "is not" to describe what is normal after the target state is reached.
+            Avoid expressions such as "no longer necessary" because readers may interpret the threshold differently.
+          - Make them verifiable by a third party later.
+          - Ideally, the criteria correspond to states in which each `failures` entry has been resolved.
+          Avoid: The CLI can detect errors (a capability, not an outcome)
+          Prefer: Documents are not used while gaps or omissions in their coverage remain (a state of the world)
         type: array
         minItems: 1
         items:
           $ref: "#/$defs/nonBlankString"
   non_goals:
     description: |
-      やらないこと。
-      読み手がスコープ内と誤解しそうなものを具体的に書く。
-      曖昧なカテゴリ名だけではAIも人間も判断できないので、何を指すか分かる表現にする。
-      × プロジェクト管理機能
-      ○ タスク管理やIssue管理などのプロジェクト管理機能
+      Things the project will not do.
+      Write specific items that readers might otherwise assume are in scope.
+      Be specific enough for AI agents and humans to tell what is excluded; a vague category name alone is not sufficient.
+      Avoid: project management features
+      Prefer: project management features such as task management and issue management
     type: array
     minItems: 1
     items:
       $ref: "#/$defs/nonBlankString"
   open_questions:
     description: |
-      後で決める事項。結論が出ていないが意識している事項を書く。
-      - non_goals（やらないと決めたこと）とは別。まだ決めていないだけなので禁止ではない
-      - 答えが出たらここから削除し、必要に応じて他の項目へ反映する
-      × 人間のレビューを前提としたAIによるドラフト生成を将来許容するかどうか検討する（検討自体を書いている）
-      ○ 人間のレビューを前提としたAIによるドラフト生成を将来許容するか（問いを書く）
+      Known but unresolved questions.
+      - These are distinct from `non_goals` (things decided not to do). They are merely undecided, not forbidden.
+      - Remove a question once it is answered, and reflect the answer in other sections as needed.
+      Avoid: Consider whether to allow AI-generated drafts reviewed by humans in the future (describes consideration rather than asking the question)
+      Prefer: Should AI-generated drafts reviewed by humans be allowed in the future? (asks the question)
     type: array
     minItems: 1
     items:

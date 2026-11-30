@@ -1,18 +1,18 @@
 $schema: "https://json-schema.org/draft/2020-12/schema"
 title: Documu ADR
 description: |
-  ある時点で下した設計判断とその理由を記録するADRのschema。
+  Schema for Architecture Decision Records (ADRs), which capture design decisions and their rationale at the time they are made.
 
-  ADRは `<docs_dir>/adr` に1判断1ファイルで置く。
-  混ぜると読めなくなるため、1つのADRに複数の判断を混ぜない。
-  ファイル名は `YYYY-MM-DD-slug.yml` 形式にする。
-  ADRは不変の記録である。
-  typoの修正以外は書き換えない。
-  判断を変えるときは新しいADRで置き換え、superseded_byにそのファイル名を書く。
+  Place ADRs in `<docs_dir>/adr`, one decision per file.
+  Do not mix multiple decisions in one ADR; doing so makes the record hard to read.
+  Use filenames in the format `YYYY-MM-DD-slug.yml`.
+  An ADR is an immutable record.
+  Do not rewrite it except to fix typos.
+  To change a decision, supersede it with a new ADR and write its filename in the `superseded_by` field.
 
-  ADRに書くのは、元に戻しにくく、影響が長く残り、広く及ぶ判断である。
-  小さな修正、軽いリネーム、すぐ捨てる試作には書かない。
-  後から書くと当時の状況を思い出せないため、判断を下したときに書く。
+  Write ADRs for decisions that are difficult to reverse and have long-lasting, broad effects.
+  Do not write them for small fixes, trivial renames, or throwaway prototypes.
+  Write an ADR when the decision is made, because the circumstances become difficult to reconstruct later.
 type: object
 additionalProperties: false
 required:
@@ -25,36 +25,36 @@ required:
 properties:
   version:
     description: |
-      このファイル形式（スキーマ）のバージョン。
-      内容の変更では増えない。内容の履歴はgitが管理する。
-      構造に互換性のない変更が入るときだけ増える。通常は1のまま。
-      番号体系は文書の種類ごとに独立している。
+      The version of this file format (schema).
+      Do not increment it when the content changes; Git manages the content history.
+      Increment it only when the structure changes in a backward-incompatible way. It normally remains 1.
+      Version numbers are independent for each document type.
     type: integer
     const: 1
   title:
     description: |
-      判断の内容を表す短い題名。
-      - 結論を含め、何を決めたかが読み取れる形にする
-      - ファイル名のslugはこのtitleをもとに付ける
-      × YAML形式の採用について（何を決めたか読み取れない）
-      ○ ドキュメント形式にYAMLを採用する
+      A short title that expresses the decision.
+      - State the conclusion so readers can tell what was decided.
+      - Base the filename slug on this `title`.
+      Avoid: YAML adoption (does not show what was decided)
+      Prefer: Adopt YAML as the document format
     $ref: "#/$defs/nonBlankString"
   context:
     description: |
-      この判断が必要になった状況。読んだ人が当時の状況を再現できるように書く。
-      - 問題、現状、制約、何を優先するかを書く
-      - 結論や選択肢の比較ではなく、決める前の状況を書く
+      The situation that made this decision necessary. Write it so readers can reconstruct the circumstances at the time.
+      - Write the problem, current state, constraints, and priorities.
+      - Write the situation before the decision, not conclusions or comparisons of alternatives.
     $ref: "#/$defs/nonBlankString"
   decision:
     description: |
-      何を決めたか。一文で言い切る。
-      - 「〜するかも」「〜の方向で」「検討する」などの曖昧な形にせず、「〜する」と断定する
-      - 適用する範囲を書く。例外があればあわせて書く
-      - 理由はここに書かず、contextとalternativesに書く
+      What was decided. State it in one sentence.
+      - Use definitive language, avoiding ambiguous wording such as "might do X", "move toward X", or "consider X".
+      - Write the scope to which the decision applies. Include exceptions if any.
+      - Do not write the reasons here; write them in `context` and `alternatives`.
     $ref: "#/$defs/nonBlankString"
   consequences:
     description: |
-      この判断によって生じる結果。
+      The results of this decision.
     type: object
     additionalProperties: false
     required:
@@ -63,25 +63,25 @@ properties:
     properties:
       positive:
         description: |
-          この判断によって得られるもの。
-          - 抽象的な効果ではなく、誰がどう楽になるかが観測できる記述にする
+          The benefits of this decision.
+          - Describe who benefits and how in observable terms, not abstract effects.
         type: array
         minItems: 1
         items:
           $ref: "#/$defs/nonBlankString"
       negative:
         description: |
-          この判断によって失うもの、生じる痛み、運用の手間。
-          - 痛みのない判断は比較が不十分な可能性があるため、書けない場合は判断を疑う
-          - 後から痛みが判明しても書き足さない
+          What this decision gives up, the pain it creates, and the operational effort it requires.
+          - If you cannot identify any pain, question whether the comparison was sufficient.
+          - Even if pain becomes apparent later, do not add it.
         type: array
         minItems: 1
         items:
           $ref: "#/$defs/nonBlankString"
   alternatives:
     description: |
-      検討して却下した選択肢。
-      - 当たり前に見える判断ほど書く。「比較しなかった」と「比較して却下した」は後から読むと区別がつかない
+      Options that were considered and rejected.
+      - Write these especially for decisions that seem obvious. Without a record, readers cannot later distinguish "alternatives were not considered" from "alternatives were considered and rejected."
     type: array
     minItems: 1
     items:
@@ -93,17 +93,17 @@ properties:
       properties:
         alternative:
           description: |
-            却下した選択肢。
+            The rejected option.
           $ref: "#/$defs/nonBlankString"
         reason:
           description: |
-            その選択肢を採用しなかった理由。
-            選択肢が悪いのではなく、当時の状況では適さないという形で書く。
+            Why that option was not adopted.
+            Write that it was unsuitable in the circumstances at the time, not that the option was inherently bad.
           $ref: "#/$defs/nonBlankString"
   superseded_by:
     description: |
-      この判断を置き換えたADRのファイル名。
-      置き換えられていなければ書かない。
+      The filename of the ADR that superseded this decision.
+      Omit this field if the decision has not been superseded.
     $ref: "#/$defs/nonBlankString"
 $defs:
   nonBlankString:
