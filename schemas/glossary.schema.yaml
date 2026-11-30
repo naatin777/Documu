@@ -3,7 +3,7 @@ title: Documu glossary.yml
 description: |
   プロジェクトの語彙を一意に固定するglossary.ymlのschema。
 
-  このファイルはAIエージェントと人間の両方が読むcontrolled vocabularyである。
+  このファイルはAIエージェントと人間の両方が読み、プロジェクトの語彙を一意に固定する。
   存在するもの全部の目次ではなく、プロジェクトのモデルを構成し、一意の意味に固定する必要がある語だけを記録する。
   全体的な心得:
   - 用語は少なく保つ。モデルを説明するうえで意味を固定する必要がある語だけを定義する
@@ -92,7 +92,7 @@ properties:
               term:
                 description: |
                   使ってはいけない語の表記。
-                  文字列として正確に書く。trueや1のような表記は必要に応じてquoteする。
+                  文字列として正確に書く。`true` や `1` のような表記は必要に応じて引用符で囲む。
                 $ref: "#/$defs/nonBlankString"
               reason:
                 description: |
