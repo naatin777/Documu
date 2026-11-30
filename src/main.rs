@@ -2,9 +2,11 @@ mod check;
 mod config;
 mod docs;
 mod init;
+mod schema;
 
 use clap::{Parser, Subcommand};
 use config::CONFIG_FILE_NAME;
+use schema::SchemaType;
 use std::process::ExitCode;
 
 #[derive(Parser)]
@@ -27,6 +29,11 @@ enum Commands {
     },
     #[command(about = "Check documentation files against their schemas")]
     Check,
+    #[command(about = "Print a document schema")]
+    Schema {
+        #[command(subcommand)]
+        schema_type: SchemaType,
+    },
 }
 
 fn main() -> ExitCode {
@@ -44,6 +51,13 @@ fn main() -> ExitCode {
             }
         },
         Commands::Check => match check::run() {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(error) => {
+                eprintln!("error: {error}");
+                ExitCode::FAILURE
+            }
+        },
+        Commands::Schema { schema_type } => match schema::run(schema_type) {
             Ok(()) => ExitCode::SUCCESS,
             Err(error) => {
                 eprintln!("error: {error}");
@@ -69,7 +83,7 @@ mod tests {
 
         match cli.command {
             Commands::Init { docs_dir } => assert_eq!(docs_dir, "docs"),
-            Commands::Check => unreachable!(),
+            _ => unreachable!(),
         }
     }
 
@@ -79,7 +93,23 @@ mod tests {
 
         match cli.command {
             Commands::Init { docs_dir } => assert_eq!(docs_dir, "documentation"),
-            Commands::Check => unreachable!(),
+            _ => unreachable!(),
+        }
+    }
+
+    #[test]
+    fn parses_schema_command() {
+        for (argument, expected) in [
+            ("purpose", SchemaType::Purpose),
+            ("glossary", SchemaType::Glossary),
+            ("adr", SchemaType::Adr),
+        ] {
+            let cli = Cli::try_parse_from(["documu", "schema", argument]).unwrap();
+
+            match cli.command {
+                Commands::Schema { schema_type } => assert_eq!(schema_type, expected),
+                _ => unreachable!(),
+            }
         }
     }
 }
