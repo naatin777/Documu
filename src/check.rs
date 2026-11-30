@@ -77,7 +77,14 @@ fn validate_document(content: &str, schema_yaml: &str) -> io::Result<Value> {
 
     let errors = validator
         .iter_errors(&instance)
-        .map(|error| format!("{}: {}", error.instance_path(), error))
+        .map(|error| {
+            let path = error.instance_path();
+            if path.is_empty() {
+                error.to_string()
+            } else {
+                format!("{path}: {error}")
+            }
+        })
         .collect::<Vec<_>>();
     if errors.is_empty() {
         Ok(instance)
@@ -176,7 +183,8 @@ mod tests {
 
         let error = validate_purpose(&missing_audience).unwrap_err();
 
-        assert!(error.to_string().contains("audience"));
+        // ルート直下のエラーではinstance pathを省略する
+        assert_eq!(error.to_string(), "\"audience\" is a required property");
     }
 
     #[test]
