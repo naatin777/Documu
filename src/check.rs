@@ -1,24 +1,35 @@
 use crate::config::load_config;
-use crate::docs::{DOCUMENT_TYPES, GLOSSARY_FILE_NAME};
+use crate::docs::{DOCUMENT_TYPES, DocumentLocation, SemanticValidate};
 use jsonschema::paths::Location;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 pub fn run() -> io::Result<()> {
     let project_dir = std::env::current_dir()?;
     let config = load_config(&project_dir)?;
+    let docs_dir = project_dir.join(&config.docs_dir);
     let mut errors = Vec::new();
     for document in DOCUMENT_TYPES {
-        if let Err(error) = check_document(
-            &project_dir,
-            &config.docs_dir,
-            document.file_name,
-            document.schema_yaml,
-        ) {
-            errors.push(error);
+        match document.location {
+            DocumentLocation::File(file_name) => {
+                let path = docs_dir.join(file_name);
+                if let Err(error) = check_file(&path, &document) {
+                    errors.push(error);
+                }
+            }
+            DocumentLocation::Dir(dir_name) => {
+                let dir = docs_dir.join(dir_name);
+                if dir.is_dir() {
+                    for path in yaml_files(&dir)? {
+                        if let Err(error) = check_file(&path, &document) {
+                            errors.push(error);
+                        }
+                    }
+                }
+            }
         }
     }
     if errors.is_empty() {
@@ -34,14 +45,19 @@ pub fn run() -> io::Result<()> {
     }
 }
 
-fn check_document(
-    project_dir: &Path,
-    docs_dir: &str,
-    file_name: &str,
-    schema_yaml: &str,
-) -> io::Result<()> {
-    let path = project_dir.join(docs_dir).join(file_name);
-    let content = fs::read_to_string(&path).map_err(|error| {
+fn yaml_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
+    let mut paths = fs::read_dir(dir)?
+        .collect::<Result<Vec<_>, _>>()?
+        .into_iter()
+        .map(|entry| entry.path())
+        .filter(|path| path.extension().is_some_and(|ext| ext == "yml"))
+        .collect::<Vec<_>>();
+    paths.sort();
+    Ok(paths)
+}
+
+fn check_file(path: &Path, document: &crate::docs::DocumentType) -> io::Result<()> {
+    let content = fs::read_to_string(path).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
             io::Error::new(
                 io::ErrorKind::NotFound,
@@ -51,20 +67,26 @@ fn check_document(
             error
         }
     })?;
-    validate_content(file_name, &content, schema_yaml).map_err(|error| {
-        io::Error::new(
-            error.kind(),
-            format!("{} is invalid\n{}", path.display(), error),
-        )
-    })?;
+    validate_content(&content, document.schema_yaml, document.semantic_validate).map_err(
+        |error| {
+            io::Error::new(
+                error.kind(),
+                format!("{} is invalid\n{}", path.display(), error),
+            )
+        },
+    )?;
     println!("{}: valid", path.display());
     Ok(())
 }
 
-fn validate_content(file_name: &str, content: &str, schema_yaml: &str) -> io::Result<()> {
+fn validate_content(
+    content: &str,
+    schema_yaml: &str,
+    semantic_validate: Option<SemanticValidate>,
+) -> io::Result<()> {
     let instance = validate_document(content, schema_yaml)?;
-    if file_name == GLOSSARY_FILE_NAME {
-        validate_glossary_uniqueness(&instance)?;
+    if let Some(validate) = semantic_validate {
+        validate(&instance)?;
     }
     Ok(())
 }
@@ -96,7 +118,7 @@ fn validate_document(content: &str, schema_yaml: &str) -> io::Result<Value> {
     }
 }
 
-fn validate_glossary_uniqueness(instance: &Value) -> io::Result<()> {
+pub(crate) fn validate_glossary_uniqueness(instance: &Value) -> io::Result<()> {
     let Some(terms) = instance.get("terms").and_then(Value::as_array) else {
         return Ok(());
     };
@@ -159,17 +181,26 @@ fn parse_yaml(content: &str) -> io::Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::docs::{GLOSSARY_SCHEMA_YAML, PURPOSE_SCHEMA_YAML};
+    use crate::docs::{ADR_SCHEMA_YAML, GLOSSARY_SCHEMA_YAML, PURPOSE_SCHEMA_YAML};
 
     const VALID_PURPOSE: &str = "version: 1\nsummary: sum\naudience: aud\nproblem:\n  failures:\n    - fail\n  root_cause: cause\n  existing_limits:\n    - approach: app\n      limitation: lim\ntarget:\n  change: ch\n  criteria:\n    - crit\nnon_goals:\n    - ng\n";
     const VALID_GLOSSARY: &str = "version: 1\nterms:\n  - term: Documu\n    definition: CLI tool\n";
+    const VALID_ADR: &str = "version: 1\ntitle: YAML over Markdown\ncontext: need structure\ndecision: use YAML\nconsequences:\n  positive:\n    - validatable\n  negative:\n    - verbose\nalternatives:\n  - alternative: Markdown\n    reason: no schema\n";
 
     fn validate_purpose(content: &str) -> io::Result<()> {
-        validate_content("purpose.yml", content, PURPOSE_SCHEMA_YAML)
+        validate_content(content, PURPOSE_SCHEMA_YAML, None)
     }
 
     fn validate_glossary(content: &str) -> io::Result<()> {
-        validate_content(GLOSSARY_FILE_NAME, content, GLOSSARY_SCHEMA_YAML)
+        validate_content(
+            content,
+            GLOSSARY_SCHEMA_YAML,
+            Some(validate_glossary_uniqueness),
+        )
+    }
+
+    fn validate_adr(content: &str) -> io::Result<()> {
+        validate_content(content, ADR_SCHEMA_YAML, None)
     }
 
     #[test]
@@ -394,5 +425,90 @@ mod tests {
         let wrong = VALID_GLOSSARY.replace("version: 1", "version: 2");
 
         assert!(validate_glossary(&wrong).is_err());
+    }
+
+    #[test]
+    fn valid_adr_passes() {
+        validate_adr(VALID_ADR).unwrap();
+    }
+
+    #[test]
+    fn adr_superseded_by_is_optional() {
+        validate_adr(VALID_ADR).unwrap();
+
+        let superseded = VALID_ADR.to_string() + "superseded_by: 2026-01-15-use-toml\n";
+        validate_adr(&superseded).unwrap();
+    }
+
+    #[test]
+    fn missing_adr_alternatives_fails() {
+        let missing = VALID_ADR.replace(
+            "alternatives:\n  - alternative: Markdown\n    reason: no schema\n",
+            "",
+        );
+
+        let error = validate_adr(&missing).unwrap_err();
+
+        assert!(error.to_string().contains("alternatives"));
+    }
+
+    #[test]
+    fn empty_adr_alternatives_fails() {
+        let empty = VALID_ADR.replace(
+            "alternatives:\n  - alternative: Markdown\n    reason: no schema\n",
+            "alternatives: []\n",
+        );
+
+        assert!(validate_adr(&empty).is_err());
+    }
+
+    #[test]
+    fn empty_adr_negative_fails() {
+        let empty = VALID_ADR.replace("    - verbose\n", "");
+
+        assert!(validate_adr(&empty).is_err());
+    }
+
+    #[test]
+    fn missing_adr_consequences_fails() {
+        let missing = VALID_ADR.replace(
+            "consequences:\n  positive:\n    - validatable\n  negative:\n    - verbose\n",
+            "",
+        );
+
+        assert!(validate_adr(&missing).is_err());
+    }
+
+    #[test]
+    fn wrong_adr_version_fails() {
+        let wrong = VALID_ADR.replace("version: 1", "version: 2");
+
+        assert!(validate_adr(&wrong).is_err());
+    }
+
+    #[test]
+    fn blank_adr_decision_fails() {
+        let blank = VALID_ADR.replace("decision: use YAML", "decision: \" \"");
+
+        assert!(validate_adr(&blank).is_err());
+    }
+
+    #[test]
+    fn yaml_files_filters_and_sorts() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("2025-11-30-b.yml"), "").unwrap();
+        fs::write(dir.path().join("2025-11-29-a.yml"), "").unwrap();
+        fs::write(dir.path().join("notes.md"), "").unwrap();
+        fs::write(dir.path().join("no-extension"), "").unwrap();
+
+        let files = yaml_files(dir.path()).unwrap();
+
+        assert_eq!(
+            files,
+            vec![
+                dir.path().join("2025-11-29-a.yml"),
+                dir.path().join("2025-11-30-b.yml"),
+            ]
+        );
     }
 }

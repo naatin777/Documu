@@ -1,25 +1,44 @@
+use serde_json::Value;
 use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::{Path, PathBuf};
 
 pub const GLOSSARY_FILE_NAME: &str = "glossary.yml";
 pub const PURPOSE_FILE_NAME: &str = "purpose.yml";
+pub const ADR_DIR_NAME: &str = "adr";
 pub const GLOSSARY_SCHEMA_YAML: &str = include_str!("../schemas/glossary.schema.yaml");
 pub const PURPOSE_SCHEMA_YAML: &str = include_str!("../schemas/purpose.schema.yaml");
+pub const ADR_SCHEMA_YAML: &str = include_str!("../schemas/adr.schema.yaml");
 
-pub struct DocumentType {
-    pub file_name: &'static str,
-    pub schema_yaml: &'static str,
+pub type SemanticValidate = fn(&Value) -> io::Result<()>;
+
+#[derive(Clone, Copy)]
+pub enum DocumentLocation {
+    File(&'static str),
+    Dir(&'static str),
 }
 
-pub const DOCUMENT_TYPES: [DocumentType; 2] = [
+pub struct DocumentType {
+    pub location: DocumentLocation,
+    pub schema_yaml: &'static str,
+    pub semantic_validate: Option<SemanticValidate>,
+}
+
+pub const DOCUMENT_TYPES: [DocumentType; 3] = [
     DocumentType {
-        file_name: GLOSSARY_FILE_NAME,
+        location: DocumentLocation::File(GLOSSARY_FILE_NAME),
         schema_yaml: GLOSSARY_SCHEMA_YAML,
+        semantic_validate: Some(crate::check::validate_glossary_uniqueness),
     },
     DocumentType {
-        file_name: PURPOSE_FILE_NAME,
+        location: DocumentLocation::File(PURPOSE_FILE_NAME),
         schema_yaml: PURPOSE_SCHEMA_YAML,
+        semantic_validate: None,
+    },
+    DocumentType {
+        location: DocumentLocation::Dir(ADR_DIR_NAME),
+        schema_yaml: ADR_SCHEMA_YAML,
+        semantic_validate: None,
     },
 ];
 
@@ -27,7 +46,14 @@ pub fn create_docs_scaffold(project_dir: &Path, docs_dir: &str) -> io::Result<Pa
     let dir = project_dir.join(docs_dir);
     fs::create_dir_all(&dir)?;
     for document in DOCUMENT_TYPES {
-        create_empty_file(&dir.join(document.file_name), document.file_name)?;
+        match document.location {
+            DocumentLocation::File(file_name) => {
+                create_empty_file(&dir.join(file_name), file_name)?;
+            }
+            DocumentLocation::Dir(dir_name) => {
+                fs::create_dir_all(dir.join(dir_name))?;
+            }
+        }
     }
     Ok(dir)
 }
@@ -62,8 +88,15 @@ mod tests {
 
         assert_eq!(docs, dir.path().join("docs"));
         for document in DOCUMENT_TYPES {
-            let content = fs::read_to_string(docs.join(document.file_name)).unwrap();
-            assert!(content.is_empty());
+            match document.location {
+                DocumentLocation::File(file_name) => {
+                    let content = fs::read_to_string(docs.join(file_name)).unwrap();
+                    assert!(content.is_empty());
+                }
+                DocumentLocation::Dir(dir_name) => {
+                    assert!(docs.join(dir_name).is_dir());
+                }
+            }
         }
     }
 

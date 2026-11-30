@@ -1,5 +1,5 @@
 use crate::config::{CONFIG_FILE_NAME, Config, create_config_file};
-use crate::docs::{DOCUMENT_TYPES, create_docs_scaffold};
+use crate::docs::{DOCUMENT_TYPES, DocumentLocation, create_docs_scaffold};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -26,7 +26,10 @@ fn existing_init_files(project_dir: &Path, docs_dir: &str) -> Vec<PathBuf> {
     paths.extend(
         DOCUMENT_TYPES
             .iter()
-            .map(|document| Path::new(docs_dir).join(document.file_name)),
+            .filter_map(|document| match document.location {
+                DocumentLocation::File(file_name) => Some(Path::new(docs_dir).join(file_name)),
+                DocumentLocation::Dir(_) => None,
+            }),
     );
     paths
         .into_iter()
