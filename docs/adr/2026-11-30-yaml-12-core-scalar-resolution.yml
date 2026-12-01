@@ -1,0 +1,28 @@
+version: 1
+title: スカラーの型解釈をYAML 1.2 Core Schema基準に定めserde-saphyrで読み書きする
+context: |
+  DocumuはYAMLをserde_json::ValueにuntypedでparseしてJSON Schemaで検証する。
+  untypedなparseでは対象のRustの型がschemaとして働かず、yes/no/on/offのようなスカラーが意図せず真偽値に解釈されると、利用者が文字列として書いた値が検証を通らなかったり、逆に型が変わって通ったりする。
+  当時RustのYAMLライブラリはserde_yamlがarchiveされてエコシステムが分断しており、どのライブラリでどの型解釈にするかが決まっていなかった。
+decision: |
+  Documuが読み書きするすべてのYAMLのスカラー解釈をYAML 1.2 Core Schemaに近いルールに統一し、y/n/yes/no/on/offは文字列、true/True/TRUE/false/False/FALSEのみ真偽値、アンダースコア付きの数値表記は文字列とし、strict_booleansとunderscored_numbers_as_stringsを有効にしたserde-saphyrで実現する。
+consequences:
+  positive:
+    - 文書を書く人は、yes/no/on/offやアンダースコア付きの表記が意図せず型を変えず、書いたものが検証でもその意味で扱われる
+    - documu checkを使う人は、型解釈の挙動がテストで固定されているため、parserの更新で挙動が変わったときに検出できる
+    - 利用者はYAML 1.2の標準的な書き方で文書を書ける
+  negative:
+    - PyYAMLやGitHub ActionsなどYAML 1.1系の解釈を残すツールと同じファイルを共有すると、yes/noなどの意味がずれる危険がある
+    - YAML 1.2 Coreと完全に一致するわけではなく、0b形式のようなparser固有の拡張や.nan/.infの拒否があり、正確な挙動はテストを読む必要がある
+    - serde-saphyrは採用実績がserde_yaml系やyaml-rust2に比べて小さく、3.0.0で引用符付きスカラーの解釈変更など破壊的変更が予告されているため追随が必要になる
+alternatives:
+  - alternative: YAML 1.1の型推論を許容する
+    reason: PyYAMLなどがYAML 1.1の解釈を続けておりエコシステムとの親和性はあるが、untypedな検証用のparseではyes/no/on/offが真偽値化してNorway problemが直撃するため
+  - alternative: YAML 1.2 JSON schemaにする
+    reason: JSONのデータモデルに最も近く厳格だが、Trueや0o17のようなYAMLらしい表記まで拒否する必要はなく、Coreは仕様の推奨デフォルトだったため。強い理由があったわけではない
+  - alternative: すべてのスカラーを文字列として扱う(FailsafeやStrictYAMLのアプローチ)
+    reason: 暗黙の型推論を完全になくせるが、versionのような整数や真偽値を文字列で書く必要が生じてschemaの型と矛盾し、文字列の引用符が増えるため
+  - alternative: serde_yamlとそのfork(serde_yaml_ng、yaml_serdeなど)
+    reason: serdeとの親和性が高くforkは保守されているが、serde_yaml本体は2024年にarchiveされており、unsafe-libyaml系のアーキテクチャを引き継ぎ、strict_booleansやunderscored_numbers_as_stringsのようなスカラー解釈の制御手段がないため
+  - alternative: yaml-rust2やsaphyr
+    reason: pure RustでYAML 1.2のテストスイートをpassし採用実績もあるが、serde層を持たず(saphyr-serdeは提供前)、serde_json::Valueへの変換を自前で実装する必要があったため
