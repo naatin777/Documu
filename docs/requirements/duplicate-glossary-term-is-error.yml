@@ -1,0 +1,5 @@
+version: 1
+statement: glossaryに同じtermが2回書かれているとき、documu checkはそのtermを指名するエラーを報告する
+realizes:
+  - docs-are-machine-validated
+fit_criterion: 同じtermを2つ含むglossary.ymlを置いたdocsでdocumu checkを実行すると、そのtermを含むエラーが出力される

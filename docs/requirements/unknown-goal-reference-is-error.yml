@@ -1,0 +1,5 @@
+version: 1
+statement: goalファイルが存在しないgoal idをrefinesに書いているとき、documu checkはそのidを指名するエラーを報告する
+realizes:
+  - docs-are-machine-validated
+fit_criterion: 存在しないidを1つ参照するgoalファイルを含むdocsでdocumu checkを実行すると、そのidを含むエラーメッセージが少なくとも1件出力される
