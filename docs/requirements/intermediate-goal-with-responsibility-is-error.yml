@@ -5,4 +5,4 @@ realizes:
 fit_criterion:
   - given: goal `child-goal` が `parent-goal` をrefinesに書いており、`parent-goal` がresponsibilityを持っている
     when: documu checkを実行する
-    then: エラー出力に `parent-goal` が含まれる
+    then: 標準エラー出力に `parent-goal` が含まれる

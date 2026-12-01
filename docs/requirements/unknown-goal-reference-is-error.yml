@@ -5,4 +5,4 @@ realizes:
 fit_criterion:
   - given: goalファイルが存在しないid `missing-goal` をrefinesに書いている
     when: documu checkを実行する
-    then: エラー出力に `missing-goal` が含まれる
+    then: 標準エラー出力に `missing-goal` が含まれる

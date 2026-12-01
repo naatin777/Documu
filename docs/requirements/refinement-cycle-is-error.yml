@@ -5,4 +5,4 @@ realizes:
 fit_criterion:
   - given: goal `goal-a` が `goal-b` をrefineし、`goal-b` が `goal-a` をrefineしている
     when: documu checkを実行する
-    then: 問題が循環であると読み取れ、`goal-a` または `goal-b` を含むエラーが出力される
+    then: 標準エラー出力に `goal-a` または `goal-b` が含まれる
