@@ -6,6 +6,7 @@ description: |
   A goal is a state of the project or its environment that must become true.
   Goals form a directed acyclic graph in which each goal refines one or more parent goals, up to the project purpose described in `purpose.yml`.
   Only AND refinement is used: a parent goal is achieved when all of its subgoals are achieved.
+  The subgoals of a goal must together be sufficient to achieve it. Sufficiency cannot be machine-validated; judge it by reading the graph as a whole, because a file lists only the goal's own parents.
 
   Place one goal per file.
   The filename without the `.yml` extension is the goal's id.
@@ -37,6 +38,7 @@ properties:
     description: |
       What must become true for this goal to be satisfied.
       - Write it as a state, not as a task or an action to perform.
+      - A condition that holds continuously is a state even when it describes behavior, such as "AI agents refer to the docs rather than guessing". A one-time action is not a state.
       - Write it so that whether it holds can in principle be judged. Avoid vague aspirations that cannot be judged even by a human.
       Avoid: Add validation for goal files (a task, not a state)
       Prefer: Invalid goal references are detected before merge (a state of the project)
