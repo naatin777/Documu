@@ -1,0 +1,75 @@
+$schema: "https://json-schema.org/draft/2020-12/schema"
+title: Documu goal file
+description: |
+  Schema for a goal file in `<docs_dir>/goals`.
+
+  A goal is a state of the project or its environment that must become true.
+  Goals form a directed acyclic graph in which each goal refines one or more parent goals, up to the project purpose described in `purpose.yml`.
+  Only AND refinement is used: a parent goal is achieved when all of its subgoals are achieved.
+
+  Place one goal per file.
+  The filename without the `.yml` extension is the goal's id.
+  Use lowercase letters, digits, and hyphens for filenames, such as `prevent-scope-creep.yml`.
+
+  An actor is any entity whose behavior can carry responsibility: the software being built, a human, an AI agent, or an external system.
+
+  A terminal goal is a goal that no other goal refines; it must have a `responsibility`.
+  A terminal goal whose responsibility is the software being built is a requirement.
+  One whose responsibility is any other actor is an expectation: the software cannot enforce it, yet the project's goals depend on it.
+  A goal that other goals refine is an intermediate goal; it is satisfied through its subgoals, so it must not have a `responsibility`.
+
+type: object
+additionalProperties: false
+required:
+  - version
+  - statement
+  - refines
+properties:
+  version:
+    description: |
+      The version of this file format (schema).
+      Do not increment it when the content changes; Git manages the content history.
+      Increment it only when the structure changes in a backward-incompatible way. It normally remains 1.
+      Version numbers are independent for each document type.
+    type: integer
+    const: 1
+  statement:
+    description: |
+      What must become true for this goal to be satisfied.
+      - Write it as a state, not as a task or an action to perform.
+      - Write it so that whether it holds can in principle be judged. Avoid vague aspirations that cannot be judged even by a human.
+      Avoid: Add validation for goal files (a task, not a state)
+      Prefer: Invalid goal references are detected before merge (a state of the project)
+    $ref: "#/$defs/nonBlankString"
+  refines:
+    description: |
+      The parent goals that this goal contributes to, by id.
+      - Use the reserved id `purpose` for goals that directly refine the project purpose.
+      - List every parent this goal contributes to; a goal may contribute to multiple parents.
+      - Do not list the same id twice.
+    type: array
+    minItems: 1
+    items:
+      $ref: "#/$defs/nonBlankString"
+  responsibility:
+    description: |
+      The single actor whose behavior determines whether this goal holds.
+      Because this actor controls the behavior the goal depends on, it answers for the state itself rather than for any task.
+      - Use the reserved value `software` when the software being built is that actor.
+      - Otherwise write a name that identifies the actor in this project, such as `ai-agent` or `human`. Prefer names that match terms in `glossary.yml`.
+    $ref: "#/$defs/nonBlankString"
+  non_goals:
+    description: |
+      What this goal does not include.
+      - Write scope boundaries when the statement could be read more broadly than intended. Goals tend to be interpreted expansively, and AI agents fill ambiguity by implementing more.
+      - Write them as excluded states or outcomes, not as tasks.
+      - Do not write exclusions that are already obvious from the statement.
+      Example: For the goal "documents are validated against their schemas", a non-goal might be "executing or evaluating the content of documents".
+    type: array
+    minItems: 1
+    items:
+      $ref: "#/$defs/nonBlankString"
+$defs:
+  nonBlankString:
+    type: string
+    pattern: "\\S"
