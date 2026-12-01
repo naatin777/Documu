@@ -32,8 +32,14 @@ pub fn load_config(project_dir: &Path) -> io::Result<Config> {
             error
         }
     })?;
-    serde_saphyr::from_str(&content)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    serde_saphyr::from_str_with_options(
+        &content,
+        serde_saphyr::options! {
+            strict_booleans: true,
+            underscored_numbers_as_strings: true,
+        },
+    )
+    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
 pub fn create_config_file(project_dir: &Path, config: &Config) -> io::Result<PathBuf> {
