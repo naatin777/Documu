@@ -1,0 +1,5 @@
+version: 1
+statement: 文書がschemaの構造に違反しているとき、documu checkはどのフィールドが問題かを特定するエラーを報告する
+realizes:
+  - docs-are-machine-validated
+fit_criterion: versionフィールドのないpurpose.ymlを含むdocsでdocumu checkを実行すると、versionに関するエラーが出力される

@@ -1,0 +1,5 @@
+version: 1
+statement: goalのrefinesが循環しているとき、documu checkは循環に含まれるgoalを特定するエラーを報告する
+realizes:
+  - docs-are-machine-validated
+fit_criterion: 2つのgoalが互いをrefineするdocsでdocumu checkを実行すると、問題が循環であると分かり、かつ循環に含まれるgoalのidを少なくとも1つ指名するエラーが出力される

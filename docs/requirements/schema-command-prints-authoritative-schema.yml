@@ -1,0 +1,5 @@
+version: 1
+statement: documu schemaに文書種類を指定して実行すると、その文書種類のschemaがdescriptionを含む全文で標準出力に出力される
+realizes:
+  - schema-is-authoritative-guidance
+fit_criterion: 登録されている各文書種類について、コマンドの出力がschemasディレクトリにある対応するschemaファイルの内容と一致する
