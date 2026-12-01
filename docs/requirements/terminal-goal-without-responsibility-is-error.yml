@@ -5,4 +5,4 @@ realizes:
 fit_criterion:
   - given: 子を持たずresponsibilityも持たないgoal `orphan-goal` がある
     when: documu checkを実行する
-    then: エラー出力に `orphan-goal` が含まれる
+    then: 標準エラー出力に `orphan-goal` が含まれる

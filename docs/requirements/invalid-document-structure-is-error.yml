@@ -5,4 +5,4 @@ realizes:
 fit_criterion:
   - given: purpose.ymlにversionフィールドがない
     when: documu checkを実行する
-    then: エラー出力に `version` が含まれる
+    then: 標準エラー出力に `version` が含まれる
