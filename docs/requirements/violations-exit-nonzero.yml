@@ -1,5 +1,11 @@
 version: 1
-statement: すべての文書がvalidならdocumu checkは終了コード0で終了し、1件でも違反があれば非ゼロで終了する
+statement: documu checkの終了コードは、すべての文書がvalidなら0、1件でも違反があれば非ゼロである
 realizes:
   - docs-are-machine-validated
-fit_criterion: すべてvalidなfixture一式では終了コード0になり、違反を1件含むfixtureでは非ゼロになる
+fit_criterion:
+  - given: すべての文書がvalidである
+    when: documu checkを実行する
+    then: 終了コードが0である
+  - given: 1件の違反を含む文書がある
+    when: documu checkを実行する
+    then: 終了コードが非ゼロである

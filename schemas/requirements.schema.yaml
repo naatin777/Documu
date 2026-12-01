@@ -32,6 +32,8 @@ properties:
       What the system must do, as observable behavior.
       - Write behavior that can be observed from outside the system, not internal implementation or design.
       - Write it as an obligation, without hedging. Words like "should" or "preferably" make it optional for both humans and AI agents.
+      - Order the clauses by time, following the EARS patterns: preconditions first, then the trigger, then the response. The patterns are ubiquitous (always active), state-driven (active while a precondition holds), event-driven (responding to a trigger), and unwanted behavior (responding to an undesired situation). Write the responsible system or interface as the subject, not a generic "system".
+      - For a command-line tool the trigger is almost always running the command, so it may be left implicit.
       - Write it so that passing and failing are distinguishable by observation: given this input or situation, this output or behavior results.
       Avoid: Validate the goal graph properly (unobservable what "properly" means)
       Prefer: When a goal file references a goal id that does not exist, the validation reports it as an error (observable behavior)
@@ -48,11 +50,29 @@ properties:
       $ref: "#/$defs/nonBlankString"
   fit_criterion:
     description: |
-      The measurement that shows whether a solution satisfies this requirement.
-      - Write the measurement, not the test itself. It is the input from which tests are designed.
-      - Quantify or make observable what the statement leaves qualitative. Writing it often reveals what the statement really means; if you cannot write it, the statement is not yet observable enough.
-      Example: For the statement "the validation reports an error for each unknown reference", a fit criterion is "every file in a fixture set containing one deliberately broken reference produces exactly one error naming the broken id".
-    $ref: "#/$defs/nonBlankString"
+      Concrete examples of what satisfying this requirement looks like, as a list of scenarios.
+      - Write each scenario with real values rather than abstract descriptions. `given` is the situation, `when` is the action, `then` is the observable result. If the statement constrains a property that holds at all times rather than a response to an action, omit `when`.
+      - One representative example is enough when it shows the contract. Add scenarios only when the requirement has genuinely distinct cases, such as both directions of a condition. Exhaustive verification is the tests' job, not the criterion's.
+      - Do not write how or at which level a scenario is verified (unit, integration, or end-to-end); choosing the verification mechanism is the tests' concern.
+      - If you cannot write a concrete example, the statement is not yet observable enough.
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required:
+        - given
+        - then
+      properties:
+        given:
+          description: The situation or precondition, with concrete values.
+          $ref: "#/$defs/nonBlankString"
+        when:
+          description: The action or trigger. Omit it for a property that holds at all times.
+          $ref: "#/$defs/nonBlankString"
+        then:
+          description: The observable result.
+          $ref: "#/$defs/nonBlankString"
   non_goals:
     description: |
       What this requirement does not include.
