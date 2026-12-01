@@ -23,10 +23,19 @@ pub fn run() -> io::Result<()> {
             DocumentLocation::Dir(dir_name) => {
                 let dir = docs_dir.join(dir_name);
                 if dir.is_dir() {
+                    let mut instances = Vec::new();
+                    let error_count_before = errors.len();
                     for path in yaml_files(&dir)? {
-                        if let Err(error) = check_file(&path, &document) {
-                            errors.push(error);
+                        match check_file(&path, &document) {
+                            Ok(instance) => instances.push((path, instance)),
+                            Err(error) => errors.push(error),
                         }
+                    }
+                    if errors.len() == error_count_before
+                        && let Some(validate) = document.collection_validate
+                        && let Err(error) = validate(&instances)
+                    {
+                        errors.push(error);
                     }
                 }
             }
@@ -56,7 +65,7 @@ fn yaml_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-fn check_file(path: &Path, document: &crate::docs::DocumentType) -> io::Result<()> {
+fn check_file(path: &Path, document: &crate::docs::DocumentType) -> io::Result<Value> {
     let content = fs::read_to_string(path).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
             io::Error::new(
@@ -67,28 +76,27 @@ fn check_file(path: &Path, document: &crate::docs::DocumentType) -> io::Result<(
             error
         }
     })?;
-    validate_content(&content, document.schema_yaml, document.semantic_validate).map_err(
-        |error| {
+    let instance = validate_content(&content, document.schema_yaml, document.semantic_validate)
+        .map_err(|error| {
             io::Error::new(
                 error.kind(),
                 format!("{} is invalid\n{}", path.display(), error),
             )
-        },
-    )?;
+        })?;
     println!("{}: valid", path.display());
-    Ok(())
+    Ok(instance)
 }
 
 fn validate_content(
     content: &str,
     schema_yaml: &str,
     semantic_validate: Option<SemanticValidate>,
-) -> io::Result<()> {
+) -> io::Result<Value> {
     let instance = validate_document(content, schema_yaml)?;
     if let Some(validate) = semantic_validate {
         validate(&instance)?;
     }
-    Ok(())
+    Ok(instance)
 }
 
 fn validate_document(content: &str, schema_yaml: &str) -> io::Result<Value> {
@@ -116,6 +124,139 @@ fn validate_document(content: &str, schema_yaml: &str) -> io::Result<Value> {
             errors.join("\n"),
         ))
     }
+}
+
+pub(crate) fn validate_goals_graph(instances: &[(PathBuf, Value)]) -> io::Result<()> {
+    let mut errors = Vec::new();
+    let mut goals: BTreeMap<String, &Value> = BTreeMap::new();
+    for (path, instance) in instances {
+        let id = path
+            .file_stem()
+            .map(|stem| stem.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if !is_valid_goal_id(&id) {
+            errors.push(format!(
+                "{}: goal filename must be lowercase letters, digits, and hyphens, such as prevent-scope-creep.yml",
+                path.display()
+            ));
+        }
+        goals.insert(id, instance);
+    }
+
+    let mut children: BTreeMap<String, Vec<String>> = BTreeMap::new();
+    for (id, instance) in &goals {
+        let refines = instance
+            .get("refines")
+            .and_then(Value::as_array)
+            .map(|array| {
+                array
+                    .iter()
+                    .filter_map(|target| target.as_str().map(str::to_string))
+                    .collect::<Vec<_>>()
+            })
+            .unwrap_or_default();
+        let mut seen = std::collections::BTreeSet::new();
+        for target in &refines {
+            if !seen.insert(target.clone()) {
+                errors.push(format!("{id}: duplicate refines target: {target}"));
+            }
+            if target != "purpose" && !goals.contains_key(target.as_str()) {
+                errors.push(format!("{id}: refines unknown goal: {target}"));
+            }
+            children.entry(target.clone()).or_default().push(id.clone());
+        }
+    }
+
+    errors.extend(cycle_errors(&goals));
+
+    for (id, instance) in &goals {
+        let has_children = children
+            .get(id.as_str())
+            .is_some_and(|list| !list.is_empty());
+        let has_responsibility = instance.get("responsibility").is_some();
+        if has_children && has_responsibility {
+            errors.push(format!(
+                "{id}: intermediate goal must not have responsibility because it is refined by other goals"
+            ));
+        }
+        if !has_children && !has_responsibility {
+            errors.push(format!(
+                "{id}: terminal goal must have responsibility because no other goal refines it"
+            ));
+        }
+    }
+
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!(
+                "goals are invalid
+{}",
+                errors.join(
+                    "
+"
+                )
+            ),
+        ))
+    }
+}
+
+fn is_valid_goal_id(id: &str) -> bool {
+    !id.is_empty()
+        && id.split('-').all(|part| {
+            !part.is_empty()
+                && part
+                    .bytes()
+                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
+        })
+}
+
+fn cycle_errors(goals: &BTreeMap<String, &Value>) -> Vec<String> {
+    let mut errors = std::collections::BTreeSet::new();
+    // 0: unvisited, 1: on the current path, 2: finished
+    let mut state: BTreeMap<String, u8> = BTreeMap::new();
+    for start in goals.keys() {
+        if state.get(start).copied().unwrap_or(0) != 0 {
+            continue;
+        }
+        let mut stack: Vec<(String, usize)> = vec![(start.clone(), 0)];
+        let mut on_path = std::collections::BTreeSet::from([start.clone()]);
+        state.insert(start.clone(), 1);
+        while let Some((node, index)) = stack.last().cloned() {
+            let parents = goals
+                .get(node.as_str())
+                .and_then(|instance| instance.get("refines"))
+                .and_then(Value::as_array)
+                .map(|array| {
+                    array
+                        .iter()
+                        .filter_map(Value::as_str)
+                        .filter(|target| *target != "purpose")
+                        .map(str::to_string)
+                        .filter(|target| goals.contains_key(target.as_str()))
+                        .collect::<Vec<_>>()
+                })
+                .unwrap_or_default();
+            if index < parents.len() {
+                stack.last_mut().unwrap().1 += 1;
+                let next = &parents[index];
+                if on_path.contains(next) {
+                    errors.insert(format!("{node}: refinement cycle detected through {next}"));
+                } else if state.get(next).copied().unwrap_or(0) == 0 {
+                    state.insert(next.clone(), 1);
+                    on_path.insert(next.clone());
+                    stack.push((next.clone(), 0));
+                }
+            } else {
+                state.insert(node.clone(), 2);
+                on_path.remove(&node);
+                stack.pop();
+            }
+        }
+    }
+    errors.into_iter().collect()
 }
 
 pub(crate) fn validate_glossary_uniqueness(instance: &Value) -> io::Result<()> {
@@ -181,14 +322,16 @@ fn parse_yaml(content: &str) -> io::Result<Value> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::docs::{ADR_SCHEMA_YAML, GLOSSARY_SCHEMA_YAML, PURPOSE_SCHEMA_YAML};
+    use crate::docs::{
+        ADR_SCHEMA_YAML, GLOSSARY_SCHEMA_YAML, GOALS_SCHEMA_YAML, PURPOSE_SCHEMA_YAML,
+    };
 
     const VALID_PURPOSE: &str = "version: 1\nsummary: sum\naudience: aud\nproblem:\n  failures:\n    - fail\n  root_cause: cause\n  existing_limits:\n    - approach: app\n      limitation: lim\ntarget:\n  change: ch\n  criteria:\n    - crit\nnon_goals:\n    - ng\n";
     const VALID_GLOSSARY: &str = "version: 1\nterms:\n  - term: Documu\n    definition: CLI tool\n";
     const VALID_ADR: &str = "version: 1\ntitle: YAML over Markdown\ncontext: need structure\ndecision: use YAML\nconsequences:\n  positive:\n    - validatable\n  negative:\n    - verbose\nalternatives:\n  - alternative: Markdown\n    reason: no schema\n";
 
     fn validate_purpose(content: &str) -> io::Result<()> {
-        validate_content(content, PURPOSE_SCHEMA_YAML, None)
+        validate_content(content, PURPOSE_SCHEMA_YAML, None).map(|_| ())
     }
 
     fn validate_glossary(content: &str) -> io::Result<()> {
@@ -197,10 +340,25 @@ mod tests {
             GLOSSARY_SCHEMA_YAML,
             Some(validate_glossary_uniqueness),
         )
+        .map(|_| ())
     }
 
     fn validate_adr(content: &str) -> io::Result<()> {
-        validate_content(content, ADR_SCHEMA_YAML, None)
+        validate_content(content, ADR_SCHEMA_YAML, None).map(|_| ())
+    }
+
+    fn validate_goal(content: &str) -> io::Result<()> {
+        validate_content(content, GOALS_SCHEMA_YAML, None).map(|_| ())
+    }
+
+    fn goal_files(entries: &[(&str, &str)]) -> Vec<(PathBuf, Value)> {
+        entries
+            .iter()
+            .map(|(name, content)| {
+                let instance = validate_document(content, GOALS_SCHEMA_YAML).unwrap();
+                (PathBuf::from(format!("{name}.yml")), instance)
+            })
+            .collect()
     }
 
     #[test]
@@ -510,5 +668,225 @@ mod tests {
                 dir.path().join("2025-11-30-b.yml"),
             ]
         );
+    }
+
+    const VALID_GOAL: &str = "version: 1\nstatement: Invalid references are detected\nrefines:\n  - purpose\nresponsibility: software\n";
+
+    #[test]
+    fn valid_goal_passes() {
+        validate_goal(VALID_GOAL).unwrap();
+    }
+
+    #[test]
+    fn goal_without_refines_fails() {
+        let missing = "version: 1\nstatement: s\n";
+
+        assert!(validate_goal(missing).is_err());
+    }
+
+    #[test]
+    fn goal_with_empty_refines_fails() {
+        let empty = "version: 1\nstatement: s\nrefines: []\n";
+
+        assert!(validate_goal(empty).is_err());
+    }
+
+    #[test]
+    fn goal_without_statement_fails() {
+        let missing = "version: 1\nrefines:\n  - purpose\n";
+
+        assert!(validate_goal(missing).is_err());
+    }
+
+    #[test]
+    fn goal_with_unknown_field_fails() {
+        let unknown = VALID_GOAL.to_string() + "unknown: x\n";
+
+        assert!(validate_goal(&unknown).is_err());
+    }
+
+    #[test]
+    fn goal_non_goals_is_optional() {
+        validate_goal(VALID_GOAL).unwrap();
+
+        let with_non_goals = VALID_GOAL.to_string() + "non_goals:\n  - executing documents\n";
+        validate_goal(&with_non_goals).unwrap();
+    }
+
+    #[test]
+    fn goal_with_empty_non_goals_fails() {
+        let empty = VALID_GOAL.to_string() + "non_goals: []\n";
+
+        assert!(validate_goal(&empty).is_err());
+    }
+
+    #[test]
+    fn goal_with_blank_non_goal_fails() {
+        let blank = VALID_GOAL.to_string() + "non_goals:\n  - ' '\n";
+
+        assert!(validate_goal(&blank).is_err());
+    }
+
+    #[test]
+    fn valid_goal_graph_passes() {
+        let files = goal_files(&[
+            (
+                "prevent-scope-creep",
+                "version: 1\nstatement: parent\nrefines:\n  - purpose\n",
+            ),
+            (
+                "agent-knows-purpose",
+                "version: 1\nstatement: leaf\nrefines:\n  - prevent-scope-creep\nresponsibility: software\n",
+            ),
+        ]);
+
+        validate_goals_graph(&files).unwrap();
+    }
+
+    #[test]
+    fn graph_unknown_refines_target_fails() {
+        let files = goal_files(&[(
+            "a-goal",
+            "version: 1\nstatement: s\nrefines:\n  - missing-goal\nresponsibility: software\n",
+        )]);
+
+        let error = validate_goals_graph(&files).unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .contains("refines unknown goal: missing-goal")
+        );
+    }
+
+    #[test]
+    fn graph_terminal_goal_without_responsibility_fails() {
+        let files = goal_files(&[(
+            "a-goal",
+            "version: 1\nstatement: s\nrefines:\n  - purpose\n",
+        )]);
+
+        let error = validate_goals_graph(&files).unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .contains("terminal goal must have responsibility")
+        );
+    }
+
+    #[test]
+    fn graph_intermediate_goal_with_responsibility_fails() {
+        let files = goal_files(&[
+            (
+                "parent-goal",
+                "version: 1\nstatement: s\nrefines:\n  - purpose\nresponsibility: software\n",
+            ),
+            (
+                "child-goal",
+                "version: 1\nstatement: s\nrefines:\n  - parent-goal\nresponsibility: software\n",
+            ),
+        ]);
+
+        let error = validate_goals_graph(&files).unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .contains("intermediate goal must not have responsibility")
+        );
+    }
+
+    #[test]
+    fn graph_cycle_fails() {
+        let files = goal_files(&[
+            ("goal-a", "version: 1\nstatement: s\nrefines:\n  - goal-b\n"),
+            ("goal-b", "version: 1\nstatement: s\nrefines:\n  - goal-a\n"),
+        ]);
+
+        let error = validate_goals_graph(&files).unwrap_err();
+
+        assert!(error.to_string().contains("cycle"));
+    }
+
+    #[test]
+    fn graph_indirect_cycle_fails() {
+        let files = goal_files(&[
+            ("goal-a", "version: 1\nstatement: s\nrefines:\n  - goal-b\n"),
+            ("goal-b", "version: 1\nstatement: s\nrefines:\n  - goal-c\n"),
+            ("goal-c", "version: 1\nstatement: s\nrefines:\n  - goal-a\n"),
+        ]);
+
+        let error = validate_goals_graph(&files).unwrap_err();
+
+        assert!(error.to_string().contains("cycle"));
+    }
+
+    #[test]
+    fn graph_diamond_passes() {
+        let files = goal_files(&[
+            (
+                "top-goal",
+                "version: 1\nstatement: s\nrefines:\n  - purpose\n",
+            ),
+            (
+                "mid-a",
+                "version: 1\nstatement: s\nrefines:\n  - top-goal\n",
+            ),
+            (
+                "mid-b",
+                "version: 1\nstatement: s\nrefines:\n  - top-goal\n",
+            ),
+            (
+                "shared-leaf",
+                "version: 1\nstatement: s\nrefines:\n  - mid-a\n  - mid-b\nresponsibility: ai-agent\n",
+            ),
+        ]);
+
+        validate_goals_graph(&files).unwrap();
+    }
+
+    #[test]
+    fn graph_duplicate_refines_fails() {
+        let files = goal_files(&[(
+            "a-goal",
+            "version: 1\nstatement: s\nrefines:\n  - purpose\n  - purpose\nresponsibility: software\n",
+        )]);
+
+        let error = validate_goals_graph(&files).unwrap_err();
+
+        assert!(error.to_string().contains("duplicate refines target"));
+    }
+
+    #[test]
+    fn graph_invalid_filename_fails() {
+        let files = goal_files(&[(
+            "Invalid_Name",
+            "version: 1\nstatement: s\nrefines:\n  - purpose\nresponsibility: software\n",
+        )]);
+
+        let error = validate_goals_graph(&files).unwrap_err();
+
+        assert!(error.to_string().contains("lowercase"));
+    }
+
+    #[test]
+    fn graph_multi_parent_leaf_passes() {
+        let files = goal_files(&[
+            (
+                "parent-one",
+                "version: 1\nstatement: s\nrefines:\n  - purpose\n",
+            ),
+            (
+                "parent-two",
+                "version: 1\nstatement: s\nrefines:\n  - purpose\n",
+            ),
+            (
+                "shared",
+                "version: 1\nstatement: s\nrefines:\n  - parent-one\n  - parent-two\nresponsibility: human\n",
+            ),
+        ]);
+
+        validate_goals_graph(&files).unwrap();
     }
 }
