@@ -15,7 +15,7 @@ description: |
   An actor is any entity whose behavior can carry responsibility: the software being built, a human, an AI agent, or an external system.
 
   A terminal goal is a goal that no other goal refines; it must have a `responsibility`.
-  A terminal goal whose responsibility is the software being built is a requirement.
+  A terminal goal whose responsibility is the software being built is realized by requirements in `<docs_dir>/requirements`, which state what the system must do for the goal to hold.
   One whose responsibility is any other actor is an expectation: the software cannot enforce it, yet the project's goals depend on it.
   A goal that other goals refine is an intermediate goal; it is satisfied through its subgoals, so it must not have a `responsibility`.
 
