@@ -1,0 +1,5 @@
+version: 1
+statement: non_goalsに該当する機能は、AIエージェントが実装前に人間に確認されている
+refines:
+  - purpose
+responsibility: ai-agent

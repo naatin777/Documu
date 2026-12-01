@@ -1,0 +1,8 @@
+version: 1
+statement: docsの構造と整合性のルールが機械的に検証され、違反がマージ前に検出される
+refines:
+  - knowledge-aggregated-in-docs
+  - ai-and-human-read-same-docs
+responsibility: software
+non_goals:
+  - docsの内容と現実の一致(記述の事実性)の検証
