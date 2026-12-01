@@ -444,7 +444,7 @@ mod tests {
             .collect()
     }
 
-    const VALID_REQUIREMENT: &str = "version: 1\nstatement: Unknown references are reported as errors\nrealizes:\n  - leaf-goal\nfit_criterion: one broken reference produces one error naming the id\n";
+    const VALID_REQUIREMENT: &str = "version: 1\nstatement: Unknown references are reported as errors\nrealizes:\n  - leaf-goal\nfit_criterion:\n  - given: a goal file references missing-goal\n    when: running documu check\n    then: the error output names missing-goal\n";
 
     fn validate_requirement(content: &str) -> io::Result<()> {
         validate_content(content, REQUIREMENTS_SCHEMA_YAML, None).map(|_| ())
@@ -1014,13 +1014,58 @@ mod tests {
     #[test]
     fn requirement_without_fit_criterion_fails() {
         let missing = VALID_REQUIREMENT.replace(
-            "fit_criterion: one broken reference produces one error naming the id\n",
+            "fit_criterion:\n  - given: a goal file references missing-goal\n    when: running documu check\n    then: the error output names missing-goal\n",
             "",
         );
 
         let error = validate_requirement(&missing).unwrap_err();
 
         assert!(error.to_string().contains("fit_criterion"));
+    }
+
+    #[test]
+    fn requirement_scenario_without_given_fails() {
+        let missing_given = VALID_REQUIREMENT.replace(
+            "  - given: a goal file references missing-goal\n    when:",
+            "  - when:",
+        );
+
+        assert!(validate_requirement(&missing_given).is_err());
+    }
+
+    #[test]
+    fn requirement_scenario_without_then_fails() {
+        let missing_then =
+            VALID_REQUIREMENT.replace("    then: the error output names missing-goal\n", "");
+
+        assert!(validate_requirement(&missing_then).is_err());
+    }
+
+    #[test]
+    fn requirement_scenario_without_when_passes() {
+        let no_when = VALID_REQUIREMENT.replace("    when: running documu check\n", "");
+
+        validate_requirement(&no_when).unwrap();
+    }
+
+    #[test]
+    fn requirement_scenario_with_unknown_field_fails() {
+        let unknown = VALID_REQUIREMENT.replace(
+            "    then: the error output names missing-goal\n",
+            "    then: the error output names missing-goal\n    unknown: x\n",
+        );
+
+        assert!(validate_requirement(&unknown).is_err());
+    }
+
+    #[test]
+    fn requirement_with_empty_fit_criterion_fails() {
+        let empty = VALID_REQUIREMENT.replace(
+            "fit_criterion:\n  - given: a goal file references missing-goal\n    when: running documu check\n    then: the error output names missing-goal\n",
+            "fit_criterion: []\n",
+        );
+
+        assert!(validate_requirement(&empty).is_err());
     }
 
     #[test]

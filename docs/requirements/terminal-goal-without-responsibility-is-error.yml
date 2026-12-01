@@ -2,4 +2,7 @@ version: 1
 statement: responsibilityを持たない終端goalがあるとき、documu checkはそのgoalを指名するエラーを報告する
 realizes:
   - docs-are-machine-validated
-fit_criterion: 子を持たずresponsibilityも持たないgoalを1つ含むdocsでdocumu checkを実行すると、そのgoalのidを含むエラーが出力される
+fit_criterion:
+  - given: 子を持たずresponsibilityも持たないgoal `orphan-goal` がある
+    when: documu checkを実行する
+    then: エラー出力に `orphan-goal` が含まれる

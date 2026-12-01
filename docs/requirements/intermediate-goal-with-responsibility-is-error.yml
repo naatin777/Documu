@@ -2,4 +2,7 @@ version: 1
 statement: responsibilityを持つ中間goalがあるとき、documu checkはそのgoalを指名するエラーを報告する
 realizes:
   - docs-are-machine-validated
-fit_criterion: 他のgoalからrefineされておりresponsibilityを持つgoalを1つ含むdocsでdocumu checkを実行すると、そのgoalのidを含むエラーが出力される
+fit_criterion:
+  - given: goal `child-goal` が `parent-goal` をrefinesに書いており、`parent-goal` がresponsibilityを持っている
+    when: documu checkを実行する
+    then: エラー出力に `parent-goal` が含まれる
