@@ -1,4 +1,7 @@
-use crate::docs::{ADR_SCHEMA_YAML, GLOSSARY_SCHEMA_YAML, GOALS_SCHEMA_YAML, PURPOSE_SCHEMA_YAML};
+use crate::docs::{
+    ADR_SCHEMA_YAML, GLOSSARY_SCHEMA_YAML, GOALS_SCHEMA_YAML, PURPOSE_SCHEMA_YAML,
+    REQUIREMENTS_SCHEMA_YAML,
+};
 use clap::Subcommand;
 use std::io::{self, Write};
 
@@ -12,6 +15,8 @@ pub enum SchemaType {
     Adr,
     #[command(about = "Print the goal file schema")]
     Goals,
+    #[command(about = "Print the requirement file schema")]
+    Requirements,
 }
 
 impl SchemaType {
@@ -21,6 +26,7 @@ impl SchemaType {
             Self::Glossary => GLOSSARY_SCHEMA_YAML,
             Self::Adr => ADR_SCHEMA_YAML,
             Self::Goals => GOALS_SCHEMA_YAML,
+            Self::Requirements => REQUIREMENTS_SCHEMA_YAML,
         }
     }
 }
@@ -43,6 +49,7 @@ mod tests {
         assert_eq!(SchemaType::Glossary.yaml(), GLOSSARY_SCHEMA_YAML);
         assert_eq!(SchemaType::Adr.yaml(), ADR_SCHEMA_YAML);
         assert_eq!(SchemaType::Goals.yaml(), GOALS_SCHEMA_YAML);
+        assert_eq!(SchemaType::Requirements.yaml(), REQUIREMENTS_SCHEMA_YAML);
     }
 
     #[test]

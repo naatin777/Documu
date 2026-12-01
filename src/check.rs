@@ -1,8 +1,9 @@
 use crate::config::load_config;
 use crate::docs::{DOCUMENT_TYPES, DocumentLocation, SemanticValidate};
 use jsonschema::paths::Location;
+use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
@@ -12,6 +13,7 @@ pub fn run() -> io::Result<()> {
     let config = load_config(&project_dir)?;
     let docs_dir = project_dir.join(&config.docs_dir);
     let mut errors = Vec::new();
+    let mut clean_dirs: BTreeMap<&str, Vec<(PathBuf, Value)>> = BTreeMap::new();
     for document in DOCUMENT_TYPES {
         match document.location {
             DocumentLocation::File(file_name) => {
@@ -31,15 +33,27 @@ pub fn run() -> io::Result<()> {
                             Err(error) => errors.push(error),
                         }
                     }
-                    if errors.len() == error_count_before
-                        && let Some(validate) = document.collection_validate
-                        && let Err(error) = validate(&instances)
-                    {
-                        errors.push(error);
+                    if errors.len() == error_count_before {
+                        let collection_error = document
+                            .collection_validate
+                            .and_then(|validate| validate(&instances).err());
+                        match collection_error {
+                            Some(error) => errors.push(error),
+                            None => {
+                                clean_dirs.insert(dir_name, instances);
+                            }
+                        }
                     }
                 }
             }
         }
+    }
+    if let (Some(requirements), Some(goals)) = (
+        clean_dirs.get(crate::docs::REQUIREMENTS_DIR_NAME),
+        clean_dirs.get(crate::docs::GOALS_DIR_NAME),
+    ) && let Err(error) = validate_requirements_links(requirements, goals)
+    {
+        errors.push(error);
     }
     if errors.is_empty() {
         Ok(())
@@ -126,84 +140,13 @@ fn validate_document(content: &str, schema_yaml: &str) -> io::Result<Value> {
     }
 }
 
-pub(crate) fn validate_goals_graph(instances: &[(PathBuf, Value)]) -> io::Result<()> {
-    let mut errors = Vec::new();
-    let mut goals: BTreeMap<String, &Value> = BTreeMap::new();
-    for (path, instance) in instances {
-        let id = path
-            .file_stem()
-            .map(|stem| stem.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        if !is_valid_goal_id(&id) {
-            errors.push(format!(
-                "{}: goal filename must be lowercase letters, digits, and hyphens, such as prevent-scope-creep.yml",
-                path.display()
-            ));
-        }
-        goals.insert(id, instance);
-    }
-
-    let mut children: BTreeMap<String, Vec<String>> = BTreeMap::new();
-    for (id, instance) in &goals {
-        let refines = instance
-            .get("refines")
-            .and_then(Value::as_array)
-            .map(|array| {
-                array
-                    .iter()
-                    .filter_map(|target| target.as_str().map(str::to_string))
-                    .collect::<Vec<_>>()
-            })
-            .unwrap_or_default();
-        let mut seen = std::collections::BTreeSet::new();
-        for target in &refines {
-            if !seen.insert(target.clone()) {
-                errors.push(format!("{id}: duplicate refines target: {target}"));
-            }
-            if target != "purpose" && !goals.contains_key(target.as_str()) {
-                errors.push(format!("{id}: refines unknown goal: {target}"));
-            }
-            children.entry(target.clone()).or_default().push(id.clone());
-        }
-    }
-
-    errors.extend(cycle_errors(&goals));
-
-    for (id, instance) in &goals {
-        let has_children = children
-            .get(id.as_str())
-            .is_some_and(|list| !list.is_empty());
-        let has_responsibility = instance.get("responsibility").is_some();
-        if has_children && has_responsibility {
-            errors.push(format!(
-                "{id}: intermediate goal must not have responsibility because it is refined by other goals"
-            ));
-        }
-        if !has_children && !has_responsibility {
-            errors.push(format!(
-                "{id}: terminal goal must have responsibility because no other goal refines it"
-            ));
-        }
-    }
-
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!(
-                "goals are invalid
-{}",
-                errors.join(
-                    "
-"
-                )
-            ),
-        ))
-    }
+fn file_id(path: &Path) -> String {
+    path.file_stem()
+        .map(|stem| stem.to_string_lossy().into_owned())
+        .unwrap_or_default()
 }
 
-fn is_valid_goal_id(id: &str) -> bool {
+fn is_valid_document_id(id: &str) -> bool {
     !id.is_empty()
         && id.split('-').all(|part| {
             !part.is_empty()
@@ -213,29 +156,116 @@ fn is_valid_goal_id(id: &str) -> bool {
         })
 }
 
-fn cycle_errors(goals: &BTreeMap<String, &Value>) -> Vec<String> {
-    let mut errors = std::collections::BTreeSet::new();
+fn invalid_data_errors(header: &str, errors: Vec<String>) -> io::Result<()> {
+    if errors.is_empty() {
+        Ok(())
+    } else {
+        Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{header}\n{}", errors.join("\n")),
+        ))
+    }
+}
+
+fn parse_instance<T: serde::de::DeserializeOwned>(instance: &Value) -> io::Result<T> {
+    serde_json::from_value(instance.clone())
+        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))
+}
+
+#[derive(Deserialize)]
+struct Goal {
+    refines: Vec<String>,
+    responsibility: Option<String>,
+}
+
+#[derive(Deserialize)]
+struct Requirement {
+    realizes: Vec<String>,
+}
+
+struct GoalGraph {
+    goals: BTreeMap<String, Goal>,
+    children: BTreeMap<String, Vec<String>>,
+}
+
+impl GoalGraph {
+    fn build(instances: &[(PathBuf, Value)]) -> io::Result<Self> {
+        let mut goals = BTreeMap::new();
+        for (path, instance) in instances {
+            goals.insert(file_id(path), parse_instance::<Goal>(instance)?);
+        }
+        let mut children: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        for (id, goal) in &goals {
+            for target in &goal.refines {
+                children.entry(target.clone()).or_default().push(id.clone());
+            }
+        }
+        Ok(Self { goals, children })
+    }
+
+    fn is_terminal(&self, id: &str) -> bool {
+        self.children.get(id).is_none_or(|list| list.is_empty())
+    }
+}
+
+pub(crate) fn validate_goals_graph(instances: &[(PathBuf, Value)]) -> io::Result<()> {
+    let mut errors = Vec::new();
+    for (path, _) in instances {
+        if !is_valid_document_id(&file_id(path)) {
+            errors.push(format!(
+                "{}: goal filename must be lowercase letters, digits, and hyphens, such as prevent-scope-creep.yml",
+                path.display()
+            ));
+        }
+    }
+    let graph = GoalGraph::build(instances)?;
+    for (id, goal) in &graph.goals {
+        let mut seen = BTreeSet::new();
+        for target in &goal.refines {
+            if !seen.insert(target.clone()) {
+                errors.push(format!("{id}: duplicate refines target: {target}"));
+            }
+            if target != "purpose" && !graph.goals.contains_key(target.as_str()) {
+                errors.push(format!("{id}: refines unknown goal: {target}"));
+            }
+        }
+    }
+    errors.extend(cycle_errors(&graph));
+    for (id, goal) in &graph.goals {
+        match (graph.is_terminal(id), &goal.responsibility) {
+            (false, Some(_)) => errors.push(format!(
+                "{id}: intermediate goal must not have responsibility because it is refined by other goals"
+            )),
+            (true, None) => errors.push(format!(
+                "{id}: terminal goal must have responsibility because no other goal refines it"
+            )),
+            _ => {}
+        }
+    }
+    invalid_data_errors("goals are invalid", errors)
+}
+
+fn cycle_errors(graph: &GoalGraph) -> Vec<String> {
+    let mut errors = BTreeSet::new();
     // 0: unvisited, 1: on the current path, 2: finished
     let mut state: BTreeMap<String, u8> = BTreeMap::new();
-    for start in goals.keys() {
+    for start in graph.goals.keys() {
         if state.get(start).copied().unwrap_or(0) != 0 {
             continue;
         }
         let mut stack: Vec<(String, usize)> = vec![(start.clone(), 0)];
-        let mut on_path = std::collections::BTreeSet::from([start.clone()]);
+        let mut on_path = BTreeSet::from([start.clone()]);
         state.insert(start.clone(), 1);
         while let Some((node, index)) = stack.last().cloned() {
-            let parents = goals
+            let parents = graph
+                .goals
                 .get(node.as_str())
-                .and_then(|instance| instance.get("refines"))
-                .and_then(Value::as_array)
-                .map(|array| {
-                    array
+                .map(|goal| {
+                    goal.refines
                         .iter()
-                        .filter_map(Value::as_str)
-                        .filter(|target| *target != "purpose")
-                        .map(str::to_string)
-                        .filter(|target| goals.contains_key(target.as_str()))
+                        .filter(|target| target.as_str() != "purpose")
+                        .filter(|target| graph.goals.contains_key(target.as_str()))
+                        .cloned()
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
@@ -257,6 +287,58 @@ fn cycle_errors(goals: &BTreeMap<String, &Value>) -> Vec<String> {
         }
     }
     errors.into_iter().collect()
+}
+
+pub(crate) fn validate_requirement_files(instances: &[(PathBuf, Value)]) -> io::Result<()> {
+    let errors = instances
+        .iter()
+        .filter_map(|(path, _)| {
+            if is_valid_document_id(&file_id(path)) {
+                None
+            } else {
+                Some(format!(
+                    "{}: requirement filename must be lowercase letters, digits, and hyphens, such as unknown-goal-reference-is-error.yml",
+                    path.display()
+                ))
+            }
+        })
+        .collect::<Vec<_>>();
+    invalid_data_errors("requirements are invalid", errors)
+}
+
+pub(crate) fn validate_requirements_links(
+    requirements: &[(PathBuf, Value)],
+    goals: &[(PathBuf, Value)],
+) -> io::Result<()> {
+    let graph = GoalGraph::build(goals)?;
+    let mut errors = Vec::new();
+    for (path, instance) in requirements {
+        let id = file_id(path);
+        let requirement = parse_instance::<Requirement>(instance)?;
+        let mut seen = BTreeSet::new();
+        for target in &requirement.realizes {
+            if !seen.insert(target.clone()) {
+                errors.push(format!("{id}: duplicate realizes target: {target}"));
+            }
+            let Some(goal) = graph.goals.get(target) else {
+                errors.push(format!("{id}: realizes unknown goal: {target}"));
+                continue;
+            };
+            if !graph.is_terminal(target) {
+                errors.push(format!(
+                    "{id}: realizes intermediate goal: {target} because it is already realized through its subgoals"
+                ));
+                continue;
+            }
+            match goal.responsibility.as_deref() {
+                Some("software") | None => {}
+                Some(actor) => errors.push(format!(
+                    "{id}: realizes goal responsible to {actor}, not software: {target}"
+                )),
+            }
+        }
+    }
+    invalid_data_errors("requirements are invalid", errors)
 }
 
 pub(crate) fn validate_glossary_uniqueness(instance: &Value) -> io::Result<()> {
@@ -324,6 +406,7 @@ mod tests {
     use super::*;
     use crate::docs::{
         ADR_SCHEMA_YAML, GLOSSARY_SCHEMA_YAML, GOALS_SCHEMA_YAML, PURPOSE_SCHEMA_YAML,
+        REQUIREMENTS_SCHEMA_YAML,
     };
 
     const VALID_PURPOSE: &str = "version: 1\nsummary: sum\naudience: aud\nproblem:\n  failures:\n    - fail\n  root_cause: cause\n  existing_limits:\n    - approach: app\n      limitation: lim\ntarget:\n  change: ch\n  criteria:\n    - crit\nnon_goals:\n    - ng\n";
@@ -359,6 +442,39 @@ mod tests {
                 (PathBuf::from(format!("{name}.yml")), instance)
             })
             .collect()
+    }
+
+    const VALID_REQUIREMENT: &str = "version: 1\nstatement: Unknown references are reported as errors\nrealizes:\n  - leaf-goal\nfit_criterion: one broken reference produces one error naming the id\n";
+
+    fn validate_requirement(content: &str) -> io::Result<()> {
+        validate_content(content, REQUIREMENTS_SCHEMA_YAML, None).map(|_| ())
+    }
+
+    fn requirement_files(entries: &[(&str, &str)]) -> Vec<(PathBuf, Value)> {
+        entries
+            .iter()
+            .map(|(name, content)| {
+                let instance = validate_document(content, REQUIREMENTS_SCHEMA_YAML).unwrap();
+                (PathBuf::from(format!("{name}.yml")), instance)
+            })
+            .collect()
+    }
+
+    fn software_leaf_goals() -> Vec<(PathBuf, Value)> {
+        goal_files(&[
+            (
+                "top-goal",
+                "version: 1\nstatement: top\nrefines:\n  - purpose\n",
+            ),
+            (
+                "leaf-goal",
+                "version: 1\nstatement: leaf\nrefines:\n  - top-goal\nresponsibility: software\n",
+            ),
+            (
+                "human-goal",
+                "version: 1\nstatement: human leaf\nrefines:\n  - top-goal\nresponsibility: human\n",
+            ),
+        ])
     }
 
     #[test]
@@ -888,5 +1004,144 @@ mod tests {
         ]);
 
         validate_goals_graph(&files).unwrap();
+    }
+
+    #[test]
+    fn valid_requirement_passes() {
+        validate_requirement(VALID_REQUIREMENT).unwrap();
+    }
+
+    #[test]
+    fn requirement_without_fit_criterion_fails() {
+        let missing = VALID_REQUIREMENT.replace(
+            "fit_criterion: one broken reference produces one error naming the id\n",
+            "",
+        );
+
+        let error = validate_requirement(&missing).unwrap_err();
+
+        assert!(error.to_string().contains("fit_criterion"));
+    }
+
+    #[test]
+    fn requirement_without_realizes_fails() {
+        let missing = VALID_REQUIREMENT.replace("realizes:\n  - leaf-goal\n", "");
+
+        assert!(validate_requirement(&missing).is_err());
+    }
+
+    #[test]
+    fn requirement_with_empty_realizes_fails() {
+        let empty = VALID_REQUIREMENT.replace("realizes:\n  - leaf-goal\n", "realizes: []\n");
+
+        assert!(validate_requirement(&empty).is_err());
+    }
+
+    #[test]
+    fn requirement_with_unknown_field_fails() {
+        let unknown = VALID_REQUIREMENT.to_string() + "unknown: x\n";
+
+        assert!(validate_requirement(&unknown).is_err());
+    }
+
+    #[test]
+    fn requirement_without_statement_fails() {
+        let missing =
+            VALID_REQUIREMENT.replace("statement: Unknown references are reported as errors\n", "");
+
+        assert!(validate_requirement(&missing).is_err());
+    }
+
+    #[test]
+    fn requirement_links_to_software_leaf_pass() {
+        let goals = software_leaf_goals();
+        let requirements = requirement_files(&[("a-requirement", VALID_REQUIREMENT)]);
+
+        validate_requirements_links(&requirements, &goals).unwrap();
+    }
+
+    #[test]
+    fn requirement_realizes_unknown_goal_fails() {
+        let goals = software_leaf_goals();
+        let requirements = requirement_files(&[(
+            "a-requirement",
+            &VALID_REQUIREMENT.replace("leaf-goal", "missing-goal"),
+        )]);
+
+        let error = validate_requirements_links(&requirements, &goals).unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .contains("realizes unknown goal: missing-goal")
+        );
+    }
+
+    #[test]
+    fn requirement_realizes_intermediate_goal_fails() {
+        let goals = software_leaf_goals();
+        let requirements = requirement_files(&[(
+            "a-requirement",
+            &VALID_REQUIREMENT.replace("leaf-goal", "top-goal"),
+        )]);
+
+        let error = validate_requirements_links(&requirements, &goals).unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .contains("realizes intermediate goal: top-goal")
+        );
+    }
+
+    #[test]
+    fn requirement_realizes_non_software_goal_fails() {
+        let goals = software_leaf_goals();
+        let requirements = requirement_files(&[(
+            "a-requirement",
+            &VALID_REQUIREMENT.replace("leaf-goal", "human-goal"),
+        )]);
+
+        let error = validate_requirements_links(&requirements, &goals).unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .contains("realizes goal responsible to human, not software: human-goal")
+        );
+    }
+
+    #[test]
+    fn requirement_duplicate_realizes_fails() {
+        let goals = software_leaf_goals();
+        let duplicate = VALID_REQUIREMENT.replace(
+            "realizes:\n  - leaf-goal\n",
+            "realizes:\n  - leaf-goal\n  - leaf-goal\n",
+        );
+        let requirements = requirement_files(&[("a-requirement", &duplicate)]);
+
+        let error = validate_requirements_links(&requirements, &goals).unwrap_err();
+
+        assert!(
+            error
+                .to_string()
+                .contains("duplicate realizes target: leaf-goal")
+        );
+    }
+
+    #[test]
+    fn requirement_invalid_filename_fails() {
+        let requirements = requirement_files(&[("Invalid_Name", VALID_REQUIREMENT)]);
+
+        let error = validate_requirement_files(&requirements).unwrap_err();
+
+        assert!(error.to_string().contains("lowercase"));
+    }
+
+    #[test]
+    fn requirement_valid_filenames_pass() {
+        let requirements = requirement_files(&[("a-requirement", VALID_REQUIREMENT)]);
+
+        validate_requirement_files(&requirements).unwrap();
     }
 }

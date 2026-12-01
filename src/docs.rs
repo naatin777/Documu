@@ -7,10 +7,12 @@ pub const GLOSSARY_FILE_NAME: &str = "glossary.yml";
 pub const PURPOSE_FILE_NAME: &str = "purpose.yml";
 pub const ADR_DIR_NAME: &str = "adr";
 pub const GOALS_DIR_NAME: &str = "goals";
+pub const REQUIREMENTS_DIR_NAME: &str = "requirements";
 pub const GLOSSARY_SCHEMA_YAML: &str = include_str!("../schemas/glossary.schema.yaml");
 pub const PURPOSE_SCHEMA_YAML: &str = include_str!("../schemas/purpose.schema.yaml");
 pub const ADR_SCHEMA_YAML: &str = include_str!("../schemas/adr.schema.yaml");
 pub const GOALS_SCHEMA_YAML: &str = include_str!("../schemas/goals.schema.yaml");
+pub const REQUIREMENTS_SCHEMA_YAML: &str = include_str!("../schemas/requirements.schema.yaml");
 
 pub type SemanticValidate = fn(&Value) -> io::Result<()>;
 pub type CollectionValidate = fn(&[(PathBuf, Value)]) -> io::Result<()>;
@@ -28,7 +30,7 @@ pub struct DocumentType {
     pub collection_validate: Option<CollectionValidate>,
 }
 
-pub const DOCUMENT_TYPES: [DocumentType; 4] = [
+pub const DOCUMENT_TYPES: [DocumentType; 5] = [
     DocumentType {
         location: DocumentLocation::File(GLOSSARY_FILE_NAME),
         schema_yaml: GLOSSARY_SCHEMA_YAML,
@@ -52,6 +54,12 @@ pub const DOCUMENT_TYPES: [DocumentType; 4] = [
         schema_yaml: GOALS_SCHEMA_YAML,
         semantic_validate: None,
         collection_validate: Some(crate::check::validate_goals_graph),
+    },
+    DocumentType {
+        location: DocumentLocation::Dir(REQUIREMENTS_DIR_NAME),
+        schema_yaml: REQUIREMENTS_SCHEMA_YAML,
+        semantic_validate: None,
+        collection_validate: Some(crate::check::validate_requirement_files),
     },
 ];
 
