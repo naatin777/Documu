@@ -82,3 +82,19 @@ fn schema_goals_stdout_matches_the_schema_file() {
     let assert = documu().args(["schema", "goals"]).assert().success();
     assert_eq!(assert.get_output().stdout, expected);
 }
+
+// documu: verify empty-document-file-is-reported-as-empty
+#[test]
+fn empty_document_file_is_reported_as_empty() {
+    let project = create_valid_project();
+    write_project_file(project.path(), "docs/purpose.yml", "");
+
+    documu()
+        .arg("check")
+        .current_dir(project.path())
+        .assert()
+        .failure()
+        .stderr(predicate::str::contains("purpose.yml"))
+        .stderr(predicate::str::contains("empty"));
+}
+
