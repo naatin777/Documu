@@ -1,0 +1,8 @@
+version: 1
+statement: 検証参照を1件も持たないrequirementがあるとき、documu checkはそのrequirement idを指名するエラーを報告する
+realizes:
+  - requirements-are-traced-to-tests
+fit_criterion:
+  - given: "requirement `some-requirement` が存在し、どのソースファイルのコメントにも `documu: verify some-requirement` が書かれていない"
+    when: documu checkを実行する
+    then: "標準エラー出力に `some-requirement` が含まれる"
