@@ -1,0 +1,8 @@
+version: 1
+statement: "対象のファイルが既に存在するとき、documu initはエラーで終了し、既存のファイルの内容を変更しない"
+realizes:
+  - existing-files-are-preserved
+fit_criterion:
+  - given: documu.ymlが既に存在するディレクトリで
+    when: documu initを実行する
+    then: "終了コードは非ゼロで、既存のdocumu.ymlの内容は変わらない"

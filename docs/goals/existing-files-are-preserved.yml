@@ -1,0 +1,5 @@
+version: 1
+statement: 利用者の既存のファイルが、documuの実行によって失われない
+refines:
+  - purpose
+responsibility: software
