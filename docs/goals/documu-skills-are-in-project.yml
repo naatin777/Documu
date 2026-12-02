@@ -1,0 +1,8 @@
+version: 1
+statement: Documu文書の作成とレビューの手順が、documuを導入したプロジェクトの中にAIエージェント向けのskillとして置かれ、使っているdocumuと同じ内容に保たれている
+refines:
+  - ai-and-human-read-same-docs
+responsibility: software
+non_goals:
+  - AIエージェントがskillに従って行動することの保証
+  - .agents/skills以外のエージェント固有の場所への配置
