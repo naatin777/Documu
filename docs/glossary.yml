@@ -1,20 +1,40 @@
 version: 1
 terms:
+  - term: docs
+    definition: Documuが管理し、AIと人間がプロジェクトの判断に使う構造化文書の集合。
+  - term: purpose.yml
+    definition: プロジェクトの存在理由、解決する問題、判断基準を保持する文書種類。
+  - term: glossary.yml
+    definition: プロジェクトの語彙の意味と表記を一意に固定する文書種類。
   - term: ADR
     definition: ある時点で下した設計判断とその理由を記録する文書種類。現在の判断基準ではなく、判断の経緯を残す。
+  - term: goal
+    definition: purpose.ymlの目的のために成り立つべき状態を1ファイルに1件ずつ表す文書種類。refinesでつながり、purpose.ymlを根とするグラフを成す。
+  - term: requirement
+    definition: responsibilityが `software` のterminal goalを実現するために、ソフトウェアが満たすべき観測可能な振る舞いを1ファイルに1件ずつ表す文書種類。
+  - term: id
+    definition: goalとrequirementを識別する名前。ファイル名から `.yml` を除いたもので、小文字・数字・ハイフンだけからなる。
+  - term: refines
+    definition: goalが詳細化する上位のgoalのidを指すフィールド。最上位のgoalは、purpose.ymlを表す `purpose` を指す。
+  - term: terminal goal
+    definition: 他のgoalからrefinesされていないgoal。responsibilityを必ず持つ。
+  - term: intermediate goal
+    definition: 他のgoalからrefinesされているgoal。下位のgoalを通じて実現されるため、responsibilityを持たない。
+  - term: responsibility
+    definition: terminal goalの達成に責任を持つ主体。`software` のときだけrequirementで実現できる。
+  - term: realizes
+    definition: requirementが実現するterminal goalのidを指すフィールド。
+  - term: verify reference
+    definition: "ソースコードのコメントに `documu: verify <id>` と書き、テストがそのrequirementを検証することを示す参照。checkはrequirementごとに1件以上あることを確かめる。"
+  - term: schema
+    definition: docsの構造と記述ルールを定め、機械検証と文書作成の判断基準として使う正本。
   - term: check
     definition: docsに関する機械検証を担うdocumuのサブコマンド。
     avoid_terms:
       - term: validate
         reason: schema検証だけでなく整合チェック全体を含むため、サブコマンド名としては使わない
-  - term: docs
-    definition: Documuが管理し、AIと人間がプロジェクトの判断に使う構造化文書の集合。
-  - term: glossary.yml
-    definition: プロジェクトの語彙の意味と表記を一意に固定する文書種類。
-  - term: purpose.yml
-    definition: プロジェクトの存在理由、解決する問題、判断基準を保持する文書種類。
-  - term: schema
-    definition: docsの構造と記述ルールを定め、機械検証と文書作成の判断基準として使う正本。
+  - term: documu.yml
+    definition: documuの設定ファイル。docsの置き場所と、verify referenceを探す言語とディレクトリを定める。
 open_questions:
   - docs内で使われた用語をどの精度で機械検出するか
   - avoid_termsの違反を文脈を考慮してどう機械検出するか
