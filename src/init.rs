@@ -21,7 +21,9 @@ pub fn run(docs_dir: &Path) -> io::Result<()> {
         &project_dir,
         &Config::new(docs_dir.to_string_lossy().into_owned()),
     )?;
-    create_docs_scaffold(&project_dir, docs_dir)
+    create_docs_scaffold(&project_dir, docs_dir)?;
+    println!("Created {CONFIG_FILE_NAME}");
+    Ok(())
 }
 
 fn existing_files_written_by_init(project_dir: &Path, docs_dir: &Path) -> Vec<PathBuf> {

@@ -8,7 +8,6 @@ mod skills;
 mod verify_scan;
 
 use clap::{Parser, Subcommand};
-use config::CONFIG_FILE_NAME;
 use schema::SchemaType;
 use std::process::ExitCode;
 
@@ -52,46 +51,26 @@ enum SkillsCommand {
     Update,
 }
 
-fn main() -> ExitCode {
-    let cli = Cli::parse();
-
-    match cli.command {
-        Commands::Init { docs_dir } => match init::run(std::path::Path::new(&docs_dir)) {
-            Ok(()) => {
-                println!("Created {CONFIG_FILE_NAME}");
-                ExitCode::SUCCESS
-            }
-            Err(error) => {
-                eprintln!("error: {error}");
-                ExitCode::FAILURE
-            }
-        },
-        Commands::Check => match check::run() {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("error: {error}");
-                ExitCode::FAILURE
-            }
-        },
-        Commands::Schema { schema_type } => match schema::run(schema_type) {
-            Ok(()) => ExitCode::SUCCESS,
-            Err(error) => {
-                eprintln!("error: {error}");
-                ExitCode::FAILURE
-            }
-        },
-        Commands::Skills { action } => {
-            let result = match action {
+impl Commands {
+    fn run(self) -> std::io::Result<()> {
+        match self {
+            Commands::Init { docs_dir } => init::run(std::path::Path::new(&docs_dir)),
+            Commands::Check => check::run(),
+            Commands::Schema { schema_type } => schema::run(schema_type),
+            Commands::Skills { action } => match action {
                 SkillsCommand::Install => skills::run_install(),
                 SkillsCommand::Update => skills::run_update(),
-            };
-            match result {
-                Ok(()) => ExitCode::SUCCESS,
-                Err(error) => {
-                    eprintln!("error: {error}");
-                    ExitCode::FAILURE
-                }
-            }
+            },
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    match Cli::parse().command.run() {
+        Ok(()) => ExitCode::SUCCESS,
+        Err(error) => {
+            eprintln!("error: {error}");
+            ExitCode::FAILURE
         }
     }
 }
