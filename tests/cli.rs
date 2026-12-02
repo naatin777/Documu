@@ -97,4 +97,3 @@ fn empty_document_file_is_reported_as_empty() {
         .stderr(predicate::str::contains("purpose.yml"))
         .stderr(predicate::str::contains("empty"));
 }
-
