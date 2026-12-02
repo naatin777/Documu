@@ -33,6 +33,10 @@ terms:
     avoid_terms:
       - term: validate
         reason: schema検証だけでなく整合チェック全体を含むため、サブコマンド名としては使わない
+  - term: init
+    definition: documuをプロジェクトに導入するdocumuのサブコマンド。documu.ymlとdocsの各文書種類を作成する。
+  - term: skills
+    definition: 同梱されたskillをプロジェクトに書き出すdocumuのサブコマンド。installは既存のファイルを上書きせず、updateは上書きを利用者が明示的に指示する操作として上書きする。
   - term: documu.yml
     definition: documuの設定ファイル。docsの置き場所と、verify referenceを探す言語とディレクトリを定める。
   - term: skill
