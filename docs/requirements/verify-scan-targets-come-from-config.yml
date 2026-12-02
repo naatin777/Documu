@@ -1,0 +1,17 @@
+version: 1
+statement: "`documu.yml` の `verify` に言語ごとの `dirs` が設定されているとき、documu checkはその言語の `dirs` 配下にあるその言語の拡張子のファイルだけを、その言語の文法で解析して検証参照を探す"
+realizes:
+  - requirements-are-traced-to-tests
+fit_criterion:
+  - given: "`documu.yml` に `verify: {kotlin: {dirs: [app/src]}}` と書かれ、requirement `some-requirement` が存在し、`app/src/test/ReceiptTest.kt` のコメントに `// documu: verify some-requirement` と書かれている"
+    when: documu checkを実行する
+    then: "`some-requirement` に検証参照がないという違反は報告されない"
+  - given: "`documu.yml` に `verify: {kotlin: {dirs: [app/src]}}` と書かれ、requirement `some-requirement` が存在し、`src/lib.rs` のコメントにだけ `// documu: verify some-requirement` と書かれている"
+    when: documu checkを実行する
+    then: "標準エラー出力に `some-requirement` が含まれる"
+  - given: "`documu.yml` に `verify: {kotlin: {dirs: [app/src]}}` と書かれ、requirement `some-requirement` が存在し、`app/src/Receipt.kt` の文字列テンプレート `\"${x} documu: verify some-requirement\"` にだけその記述がある"
+    when: documu checkを実行する
+    then: "標準エラー出力に `some-requirement` が含まれる"
+non_goals:
+  - 対応言語(rust、kotlin)以外のコメント形式への対応
+  - 言語ごとの拡張子を利用者が変更できること
