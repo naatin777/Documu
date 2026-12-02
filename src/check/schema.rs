@@ -39,7 +39,6 @@ pub(crate) fn validate_file(path: &Path, document: &DocumentType) -> io::Result<
                 format!("{} is invalid\n{}", path.display(), error),
             )
         })?;
-    println!("{}: valid", path.display());
     Ok(instance)
 }
 
