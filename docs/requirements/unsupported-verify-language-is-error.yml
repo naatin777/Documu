@@ -1,0 +1,8 @@
+version: 1
+statement: "`documu.yml` の `verify` に対応していない言語のキーが書かれているとき、documu checkはその言語名を指名するエラーを報告する"
+realizes:
+  - requirements-are-traced-to-tests
+fit_criterion:
+  - given: "`documu.yml` に `verify: {python: {dirs: [src]}}` と書かれている"
+    when: documu checkを実行する
+    then: "標準エラー出力に `python` が含まれる"
