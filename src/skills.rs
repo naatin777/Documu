@@ -20,14 +20,14 @@ pub const BUNDLED_SKILLS: [BundledSkill; 2] = [
     },
 ];
 
-fn skill_path(skill: &BundledSkill) -> PathBuf {
+fn install_path(skill: &BundledSkill) -> PathBuf {
     Path::new(SKILLS_DIR).join(skill.name).join("SKILL.md")
 }
 
 pub fn install(project_dir: &Path) -> io::Result<Vec<PathBuf>> {
     let existing: Vec<PathBuf> = BUNDLED_SKILLS
         .iter()
-        .map(skill_path)
+        .map(install_path)
         .filter(|path| project_dir.join(path).exists())
         .collect();
     if !existing.is_empty() {
@@ -43,7 +43,7 @@ pub fn install(project_dir: &Path) -> io::Result<Vec<PathBuf>> {
     }
     let mut written = Vec::new();
     for skill in &BUNDLED_SKILLS {
-        let relative = skill_path(skill);
+        let relative = install_path(skill);
         let path = project_dir.join(&relative);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
@@ -61,7 +61,7 @@ pub fn install(project_dir: &Path) -> io::Result<Vec<PathBuf>> {
 pub fn update(project_dir: &Path) -> io::Result<Vec<PathBuf>> {
     let mut written = Vec::new();
     for skill in &BUNDLED_SKILLS {
-        let relative = skill_path(skill);
+        let relative = install_path(skill);
         let path = project_dir.join(&relative);
         if let Some(parent) = path.parent() {
             fs::create_dir_all(parent)?;
