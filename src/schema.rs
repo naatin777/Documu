@@ -31,12 +31,12 @@ impl SchemaType {
     }
 }
 
-pub fn write_schema(schema_type: SchemaType, writer: &mut impl Write) -> io::Result<()> {
+pub fn write(schema_type: SchemaType, writer: &mut impl Write) -> io::Result<()> {
     writer.write_all(schema_type.yaml().as_bytes())
 }
 
 pub fn run(schema_type: SchemaType) -> io::Result<()> {
-    write_schema(schema_type, &mut io::stdout().lock())
+    write(schema_type, &mut io::stdout().lock())
 }
 
 #[cfg(test)]
@@ -56,7 +56,7 @@ mod tests {
     fn writes_schema_verbatim() {
         let mut output = Vec::new();
 
-        write_schema(SchemaType::Purpose, &mut output).unwrap();
+        write(SchemaType::Purpose, &mut output).unwrap();
 
         assert_eq!(output, PURPOSE_SCHEMA_YAML.as_bytes());
     }

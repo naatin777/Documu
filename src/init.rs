@@ -1,27 +1,30 @@
-use crate::config::{CONFIG_FILE_NAME, Config, create_config_file};
+use crate::config::{CONFIG_FILE_NAME, Config, create_file};
 use crate::docs::{DOCUMENT_TYPES, DocumentLocation, create_docs_scaffold};
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub fn run(docs_dir: &str) -> io::Result<()> {
+pub fn run(docs_dir: &Path) -> io::Result<()> {
     let project_dir = std::env::current_dir()?;
-    let existing = existing_init_files(&project_dir, docs_dir);
+    let existing = existing_files_written_by_init(&project_dir, docs_dir);
     if !existing.is_empty() {
-        let names = existing
+        let file_list = existing
             .iter()
             .map(|path| path.display().to_string())
             .collect::<Vec<_>>()
             .join(", ");
         return Err(io::Error::new(
             io::ErrorKind::AlreadyExists,
-            format!("files already exist: {names}"),
+            format!("files already exist: {file_list}"),
         ));
     }
-    create_config_file(&project_dir, &Config::new(docs_dir))?;
-    create_docs_scaffold(&project_dir, docs_dir).map(|_| ())
+    create_file(
+        &project_dir,
+        &Config::new(docs_dir.to_string_lossy().into_owned()),
+    )?;
+    create_docs_scaffold(&project_dir, docs_dir)
 }
 
-fn existing_init_files(project_dir: &Path, docs_dir: &str) -> Vec<PathBuf> {
+fn existing_files_written_by_init(project_dir: &Path, docs_dir: &Path) -> Vec<PathBuf> {
     let mut paths = vec![PathBuf::from(CONFIG_FILE_NAME)];
     paths.extend(
         DOCUMENT_TYPES
@@ -46,7 +49,7 @@ mod tests {
     fn no_existing_files_in_empty_dir() {
         let dir = tempfile::tempdir().unwrap();
 
-        assert!(existing_init_files(dir.path(), "docs").is_empty());
+        assert!(existing_files_written_by_init(dir.path(), Path::new("docs")).is_empty());
     }
 
     #[test]
@@ -54,7 +57,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         fs::write(dir.path().join(CONFIG_FILE_NAME), "version: 1").unwrap();
 
-        let existing = existing_init_files(dir.path(), "docs");
+        let existing = existing_files_written_by_init(dir.path(), Path::new("docs"));
 
         assert_eq!(existing, vec![PathBuf::from(CONFIG_FILE_NAME)]);
     }
@@ -67,7 +70,7 @@ mod tests {
         fs::write(docs.join("glossary.yml"), "").unwrap();
         fs::write(docs.join("purpose.yml"), "").unwrap();
 
-        let existing = existing_init_files(dir.path(), "docs");
+        let existing = existing_files_written_by_init(dir.path(), Path::new("docs"));
 
         assert_eq!(
             existing,
@@ -85,7 +88,7 @@ mod tests {
         fs::create_dir(&docs).unwrap();
         fs::write(docs.join("glossary.yml"), "").unwrap();
 
-        let existing = existing_init_files(dir.path(), "documentation");
+        let existing = existing_files_written_by_init(dir.path(), Path::new("documentation"));
 
         assert_eq!(
             existing,

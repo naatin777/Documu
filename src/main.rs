@@ -1,6 +1,7 @@
 mod check;
 mod config;
 mod docs;
+mod id;
 mod init;
 mod schema;
 mod skills;
@@ -55,7 +56,7 @@ fn main() -> ExitCode {
     let cli = Cli::parse();
 
     match cli.command {
-        Commands::Init { docs_dir } => match init::run(&docs_dir) {
+        Commands::Init { docs_dir } => match init::run(std::path::Path::new(&docs_dir)) {
             Ok(()) => {
                 println!("Created {CONFIG_FILE_NAME}");
                 ExitCode::SUCCESS

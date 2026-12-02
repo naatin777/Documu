@@ -52,7 +52,7 @@ pub fn load_config(project_dir: &Path) -> io::Result<Config> {
     .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-pub fn create_config_file(project_dir: &Path, config: &Config) -> io::Result<PathBuf> {
+pub fn create_file(project_dir: &Path, config: &Config) -> io::Result<PathBuf> {
     let path = project_dir.join(CONFIG_FILE_NAME);
     let yaml = serialize_config(config)?;
     let mut file = OpenOptions::new()
@@ -96,7 +96,7 @@ mod tests {
     fn creates_config_file() {
         let dir = tempfile::tempdir().unwrap();
 
-        let path = create_config_file(dir.path(), &Config::new("docs")).unwrap();
+        let path = create_file(dir.path(), &Config::new("docs")).unwrap();
 
         assert_eq!(path.file_name().unwrap(), CONFIG_FILE_NAME);
         let content = fs::read_to_string(&path).unwrap();
@@ -108,7 +108,7 @@ mod tests {
     fn creates_config_file_with_custom_docs_dir() {
         let dir = tempfile::tempdir().unwrap();
 
-        let path = create_config_file(dir.path(), &Config::new("documentation")).unwrap();
+        let path = create_file(dir.path(), &Config::new("documentation")).unwrap();
 
         let content = fs::read_to_string(&path).unwrap();
         assert!(content.contains("docs_dir: documentation"));
@@ -120,7 +120,7 @@ mod tests {
         let path = dir.path().join(CONFIG_FILE_NAME);
         fs::write(&path, "existing").unwrap();
 
-        let error = create_config_file(dir.path(), &Config::new("docs")).unwrap_err();
+        let error = create_file(dir.path(), &Config::new("docs")).unwrap_err();
 
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(fs::read_to_string(&path).unwrap(), "existing");
