@@ -3,6 +3,7 @@ mod config;
 mod docs;
 mod init;
 mod schema;
+mod verify_scan;
 
 use clap::{Parser, Subcommand};
 use config::CONFIG_FILE_NAME;
