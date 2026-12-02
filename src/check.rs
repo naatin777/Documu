@@ -1,5 +1,6 @@
 use crate::config::load_config;
 use crate::docs::{DOCUMENT_TYPES, DocumentLocation, SemanticValidate};
+use crate::id::{GoalId, RequirementId};
 use jsonschema::paths::Location;
 use serde::Deserialize;
 use serde_json::Value;
@@ -51,9 +52,15 @@ pub fn run() -> io::Result<()> {
     if let (Some(requirements), Some(goals)) = (
         clean_dirs.get(crate::docs::REQUIREMENTS_DIR_NAME),
         clean_dirs.get(crate::docs::GOALS_DIR_NAME),
-    ) && let Err(error) = validate_requirements_links(requirements, goals)
-    {
-        errors.push(error);
+    ) {
+        match GoalGraph::build(goals) {
+            Ok(graph) => {
+                if let Err(error) = validate_requirements_links(requirements, &graph) {
+                    errors.push(error);
+                }
+            }
+            Err(error) => errors.push(error),
+        }
     }
     for message in crate::verify_scan::scan_target_errors(&project_dir, &config.verify) {
         errors.push(io::Error::new(io::ErrorKind::InvalidData, message));
@@ -61,7 +68,10 @@ pub fn run() -> io::Result<()> {
     if crate::verify_scan::has_scan_targets(&config.verify)
         && let Some(requirements) = clean_dirs.get(crate::docs::REQUIREMENTS_DIR_NAME)
     {
-        let ids: BTreeSet<String> = requirements.iter().map(|(path, _)| file_id(path)).collect();
+        let ids: BTreeSet<RequirementId> = requirements
+            .iter()
+            .filter_map(|(path, _)| RequirementId::parse(&file_id(path)))
+            .collect();
         match crate::verify_scan::scan_project(&project_dir, &config.verify) {
             Ok(references) => {
                 if let Err(error) = validate_verify_references(&ids, &references) {
@@ -168,16 +178,6 @@ fn file_id(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-pub(crate) fn is_valid_document_id(id: &str) -> bool {
-    !id.is_empty()
-        && id.split('-').all(|part| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-        })
-}
-
 fn invalid_data_errors(header: &str, errors: Vec<String>) -> io::Result<()> {
     if errors.is_empty() {
         Ok(())
@@ -205,27 +205,47 @@ struct Requirement {
     realizes: Vec<String>,
 }
 
+enum RefinesTarget {
+    Purpose,
+    Goal(GoalId),
+}
+
+impl RefinesTarget {
+    fn parse(target: &str) -> Option<Self> {
+        if target == "purpose" {
+            Some(Self::Purpose)
+        } else {
+            GoalId::parse(target).map(Self::Goal)
+        }
+    }
+}
+
 struct GoalGraph {
-    goals: BTreeMap<String, Goal>,
-    children: BTreeMap<String, Vec<String>>,
+    goals: BTreeMap<GoalId, Goal>,
+    children: BTreeMap<GoalId, Vec<GoalId>>,
 }
 
 impl GoalGraph {
     fn build(instances: &[(PathBuf, Value)]) -> io::Result<Self> {
         let mut goals = BTreeMap::new();
         for (path, instance) in instances {
-            goals.insert(file_id(path), parse_instance::<Goal>(instance)?);
+            let goal = parse_instance::<Goal>(instance)?;
+            if let Some(id) = GoalId::parse(&file_id(path)) {
+                goals.insert(id, goal);
+            }
         }
-        let mut children: BTreeMap<String, Vec<String>> = BTreeMap::new();
+        let mut children: BTreeMap<GoalId, Vec<GoalId>> = BTreeMap::new();
         for (id, goal) in &goals {
             for target in &goal.refines {
-                children.entry(target.clone()).or_default().push(id.clone());
+                if let Some(RefinesTarget::Goal(target)) = RefinesTarget::parse(target) {
+                    children.entry(target).or_default().push(id.clone());
+                }
             }
         }
         Ok(Self { goals, children })
     }
 
-    fn is_terminal(&self, id: &str) -> bool {
+    fn is_terminal(&self, id: &GoalId) -> bool {
         self.children.get(id).is_none_or(|list| list.is_empty())
     }
 }
@@ -233,7 +253,7 @@ impl GoalGraph {
 pub(crate) fn validate_goals_graph(instances: &[(PathBuf, Value)]) -> io::Result<()> {
     let mut errors = Vec::new();
     for (path, _) in instances {
-        if !is_valid_document_id(&file_id(path)) {
+        if GoalId::parse(&file_id(path)).is_none() {
             errors.push(format!(
                 "{}: goal filename must be lowercase letters, digits, and hyphens, such as prevent-scope-creep.yml",
                 path.display()
@@ -247,7 +267,12 @@ pub(crate) fn validate_goals_graph(instances: &[(PathBuf, Value)]) -> io::Result
             if !seen.insert(target.clone()) {
                 errors.push(format!("{id}: duplicate refines target: {target}"));
             }
-            if target != "purpose" && !graph.goals.contains_key(target.as_str()) {
+            let known = match RefinesTarget::parse(target) {
+                Some(RefinesTarget::Purpose) => true,
+                Some(RefinesTarget::Goal(target_id)) => graph.goals.contains_key(&target_id),
+                None => false,
+            };
+            if !known {
                 errors.push(format!("{id}: refines unknown goal: {target}"));
             }
         }
@@ -270,24 +295,27 @@ pub(crate) fn validate_goals_graph(instances: &[(PathBuf, Value)]) -> io::Result
 fn cycle_errors(graph: &GoalGraph) -> Vec<String> {
     let mut errors = BTreeSet::new();
     // 0: unvisited, 1: on the current path, 2: finished
-    let mut state: BTreeMap<String, u8> = BTreeMap::new();
+    let mut state: BTreeMap<GoalId, u8> = BTreeMap::new();
     for start in graph.goals.keys() {
         if state.get(start).copied().unwrap_or(0) != 0 {
             continue;
         }
-        let mut stack: Vec<(String, usize)> = vec![(start.clone(), 0)];
+        let mut stack: Vec<(GoalId, usize)> = vec![(start.clone(), 0)];
         let mut on_path = BTreeSet::from([start.clone()]);
         state.insert(start.clone(), 1);
         while let Some((node, index)) = stack.last().cloned() {
             let parents = graph
                 .goals
-                .get(node.as_str())
+                .get(&node)
                 .map(|goal| {
                     goal.refines
                         .iter()
-                        .filter(|target| target.as_str() != "purpose")
-                        .filter(|target| graph.goals.contains_key(target.as_str()))
-                        .cloned()
+                        .filter_map(|target| match RefinesTarget::parse(target) {
+                            Some(RefinesTarget::Goal(id)) if graph.goals.contains_key(&id) => {
+                                Some(id)
+                            }
+                            _ => None,
+                        })
                         .collect::<Vec<_>>()
                 })
                 .unwrap_or_default();
@@ -315,7 +343,7 @@ pub(crate) fn validate_requirement_files(instances: &[(PathBuf, Value)]) -> io::
     let errors = instances
         .iter()
         .filter_map(|(path, _)| {
-            if is_valid_document_id(&file_id(path)) {
+            if RequirementId::parse(&file_id(path)).is_some() {
                 None
             } else {
                 Some(format!(
@@ -328,11 +356,10 @@ pub(crate) fn validate_requirement_files(instances: &[(PathBuf, Value)]) -> io::
     invalid_data_errors("requirements are invalid", errors)
 }
 
-pub(crate) fn validate_requirements_links(
+fn validate_requirements_links(
     requirements: &[(PathBuf, Value)],
-    goals: &[(PathBuf, Value)],
+    graph: &GoalGraph,
 ) -> io::Result<()> {
-    let graph = GoalGraph::build(goals)?;
     let mut errors = Vec::new();
     for (path, instance) in requirements {
         let id = file_id(path);
@@ -342,11 +369,14 @@ pub(crate) fn validate_requirements_links(
             if !seen.insert(target.clone()) {
                 errors.push(format!("{id}: duplicate realizes target: {target}"));
             }
-            let Some(goal) = graph.goals.get(target) else {
+            let Some(target_id) =
+                GoalId::parse(target).filter(|target| graph.goals.contains_key(target))
+            else {
                 errors.push(format!("{id}: realizes unknown goal: {target}"));
                 continue;
             };
-            if !graph.is_terminal(target) {
+            let goal = &graph.goals[&target_id];
+            if !graph.is_terminal(&target_id) {
                 errors.push(format!(
                     "{id}: realizes intermediate goal: {target} because it is already realized through its subgoals"
                 ));
@@ -364,7 +394,7 @@ pub(crate) fn validate_requirements_links(
 }
 
 fn validate_verify_references(
-    requirement_ids: &BTreeSet<String>,
+    requirement_ids: &BTreeSet<RequirementId>,
     references: &[crate::verify_scan::VerifyReference],
 ) -> io::Result<()> {
     let mut errors = Vec::new();
@@ -497,6 +527,10 @@ mod tests {
 
     fn validate_requirement(content: &str) -> io::Result<()> {
         validate_content(content, REQUIREMENTS_SCHEMA_YAML, None).map(|_| ())
+    }
+
+    fn goal_graph(instances: &[(PathBuf, Value)]) -> GoalGraph {
+        GoalGraph::build(instances).unwrap()
     }
 
     fn requirement_files(entries: &[(&str, &str)]) -> Vec<(PathBuf, Value)> {
@@ -1156,7 +1190,7 @@ mod tests {
         let goals = software_leaf_goals();
         let requirements = requirement_files(&[("a-requirement", VALID_REQUIREMENT)]);
 
-        validate_requirements_links(&requirements, &goals).unwrap();
+        validate_requirements_links(&requirements, &goal_graph(&goals)).unwrap();
     }
 
     #[test]
@@ -1167,7 +1201,7 @@ mod tests {
             &VALID_REQUIREMENT.replace("leaf-goal", "missing-goal"),
         )]);
 
-        let error = validate_requirements_links(&requirements, &goals).unwrap_err();
+        let error = validate_requirements_links(&requirements, &goal_graph(&goals)).unwrap_err();
 
         assert!(
             error
@@ -1184,7 +1218,7 @@ mod tests {
             &VALID_REQUIREMENT.replace("leaf-goal", "top-goal"),
         )]);
 
-        let error = validate_requirements_links(&requirements, &goals).unwrap_err();
+        let error = validate_requirements_links(&requirements, &goal_graph(&goals)).unwrap_err();
 
         assert!(
             error
@@ -1201,7 +1235,7 @@ mod tests {
             &VALID_REQUIREMENT.replace("leaf-goal", "human-goal"),
         )]);
 
-        let error = validate_requirements_links(&requirements, &goals).unwrap_err();
+        let error = validate_requirements_links(&requirements, &goal_graph(&goals)).unwrap_err();
 
         assert!(
             error
@@ -1219,7 +1253,7 @@ mod tests {
         );
         let requirements = requirement_files(&[("a-requirement", &duplicate)]);
 
-        let error = validate_requirements_links(&requirements, &goals).unwrap_err();
+        let error = validate_requirements_links(&requirements, &goal_graph(&goals)).unwrap_err();
 
         assert!(
             error

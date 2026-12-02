@@ -1,4 +1,5 @@
 use crate::config::VerifyTarget;
+use crate::id::RequirementId;
 use std::collections::BTreeMap;
 use std::fs;
 use std::io;
@@ -37,7 +38,7 @@ impl Language {
 }
 
 pub struct VerifyReference {
-    pub requirement_id: String,
+    pub requirement_id: RequirementId,
     pub path: PathBuf,
     pub line: usize,
 }
@@ -151,7 +152,7 @@ fn collect_comment_references(
     }
 }
 
-fn extract_marker_ids(comment_text: &str) -> Vec<String> {
+fn extract_marker_ids(comment_text: &str) -> Vec<RequirementId> {
     let mut ids = Vec::new();
     let mut rest = comment_text;
     while let Some(index) = rest.find(MARKER_PREFIX) {
@@ -161,8 +162,8 @@ fn extract_marker_ids(comment_text: &str) -> Vec<String> {
             .chars()
             .take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-')
             .collect();
-        if crate::check::is_valid_document_id(&token) {
-            ids.push(token);
+        if let Some(id) = RequirementId::parse(&token) {
+            ids.push(id);
         }
     }
     ids
@@ -174,6 +175,9 @@ mod tests {
 
     fn ids_in(comment: &str) -> Vec<String> {
         extract_marker_ids(comment)
+            .iter()
+            .map(|id| id.as_str().to_string())
+            .collect()
     }
 
     #[test]

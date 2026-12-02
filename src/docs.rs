@@ -63,23 +63,27 @@ pub const DOCUMENT_TYPES: [DocumentType; 5] = [
     },
 ];
 
-pub fn create_docs_scaffold(project_dir: &Path, docs_dir: &str) -> io::Result<PathBuf> {
+pub fn create_docs_scaffold(project_dir: &Path, docs_dir: &Path) -> io::Result<()> {
     let dir = project_dir.join(docs_dir);
     fs::create_dir_all(&dir)?;
     for document in DOCUMENT_TYPES {
         match document.location {
             DocumentLocation::File(file_name) => {
-                create_empty_file(&dir.join(file_name), file_name)?;
+                create_empty_file(&dir.join(file_name))?;
             }
             DocumentLocation::Dir(dir_name) => {
                 fs::create_dir_all(dir.join(dir_name))?;
             }
         }
     }
-    Ok(dir)
+    Ok(())
 }
 
-fn create_empty_file(path: &Path, name: &str) -> io::Result<()> {
+fn create_empty_file(path: &Path) -> io::Result<()> {
+    let name = path
+        .file_name()
+        .map(|name| name.to_string_lossy().into_owned())
+        .unwrap_or_else(|| path.display().to_string());
     OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -105,9 +109,9 @@ mod tests {
     fn creates_docs_dir_with_empty_files() {
         let dir = tempfile::tempdir().unwrap();
 
-        let docs = create_docs_scaffold(dir.path(), "docs").unwrap();
+        create_docs_scaffold(dir.path(), Path::new("docs")).unwrap();
 
-        assert_eq!(docs, dir.path().join("docs"));
+        let docs = dir.path().join("docs");
         for document in DOCUMENT_TYPES {
             match document.location {
                 DocumentLocation::File(file_name) => {
@@ -125,9 +129,14 @@ mod tests {
     fn creates_nested_docs_dir() {
         let dir = tempfile::tempdir().unwrap();
 
-        let docs = create_docs_scaffold(dir.path(), "docs/guides").unwrap();
+        create_docs_scaffold(dir.path(), Path::new("docs/guides")).unwrap();
 
-        assert!(docs.join(GLOSSARY_FILE_NAME).exists());
+        assert!(
+            dir.path()
+                .join("docs/guides")
+                .join(GLOSSARY_FILE_NAME)
+                .exists()
+        );
     }
 
     #[test]
@@ -138,7 +147,7 @@ mod tests {
         let path = docs.join(GLOSSARY_FILE_NAME);
         fs::write(&path, "existing").unwrap();
 
-        let error = create_docs_scaffold(dir.path(), "docs").unwrap_err();
+        let error = create_docs_scaffold(dir.path(), Path::new("docs")).unwrap_err();
 
         assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
         assert_eq!(fs::read_to_string(&path).unwrap(), "existing");
