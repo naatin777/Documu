@@ -1,0 +1,13 @@
+version: 1
+statement: "ソースコードのコメントに `documu: verify` に続けてrequirement idが書かれているとき、documu checkはそのコメントをそのidのrequirementへの検証参照として扱う"
+realizes:
+  - requirements-are-traced-to-tests
+fit_criterion:
+  - given: "requirement `some-requirement` が存在し、ソースファイルのコメントに `// documu: verify some-requirement` と書かれている"
+    when: documu checkを実行する
+    then: "`some-requirement` に検証参照がないという違反は報告されない"
+  - given: "requirement `some-requirement` が存在し、ソースファイルの文字列リテラルに `documu: verify some-requirement` が含まれているが、コメントには書かれていない"
+    when: documu checkを実行する
+    then: "`some-requirement` に検証参照がないという違反が報告される"
+non_goals:
+  - すべてのプログラミング言語のコメントへの対応
