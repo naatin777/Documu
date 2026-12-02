@@ -1,10 +1,40 @@
+use crate::config::VerifyTarget;
+use std::collections::BTreeMap;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
-use tree_sitter::{Node, Parser};
+use tree_sitter::{Language as Grammar, Node, Parser};
 
 const MARKER_PREFIX: &str = "documu: verify";
-const SCAN_DIR_NAMES: [&str; 2] = ["src", "tests"];
+
+enum Language {
+    Rust,
+    Kotlin,
+}
+
+impl Language {
+    fn from_key(key: &str) -> Option<Self> {
+        match key {
+            "rust" => Some(Self::Rust),
+            "kotlin" => Some(Self::Kotlin),
+            _ => None,
+        }
+    }
+
+    fn extensions(&self) -> &'static [&'static str] {
+        match self {
+            Self::Rust => &["rs"],
+            Self::Kotlin => &["kt", "kts"],
+        }
+    }
+
+    fn grammar(&self) -> Grammar {
+        match self {
+            Self::Rust => tree_sitter_rust::LANGUAGE.into(),
+            Self::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
+        }
+    }
+}
 
 pub struct VerifyReference {
     pub requirement_id: String,
@@ -12,13 +42,45 @@ pub struct VerifyReference {
     pub line: usize,
 }
 
-pub fn scan_project(project_dir: &Path) -> io::Result<Vec<VerifyReference>> {
+pub fn scan_target_errors(
+    project_dir: &Path,
+    verify: &BTreeMap<String, VerifyTarget>,
+) -> Vec<String> {
+    let mut errors = Vec::new();
+    for (key, target) in verify {
+        if Language::from_key(key).is_none() {
+            errors.push(format!("verify: unsupported language: {key}"));
+        }
+        for dir in &target.dirs {
+            if !project_dir.join(dir).is_dir() {
+                errors.push(format!("verify: {key}: dir does not exist: {dir}"));
+            }
+        }
+    }
+    errors
+}
+
+pub fn has_scan_targets(verify: &BTreeMap<String, VerifyTarget>) -> bool {
+    verify
+        .iter()
+        .any(|(key, target)| Language::from_key(key).is_some() && !target.dirs.is_empty())
+}
+
+pub fn scan_project(
+    project_dir: &Path,
+    verify: &BTreeMap<String, VerifyTarget>,
+) -> io::Result<Vec<VerifyReference>> {
     let mut references = Vec::new();
-    for dir_name in SCAN_DIR_NAMES {
-        let dir = project_dir.join(dir_name);
-        if dir.is_dir() {
-            for path in rust_files(&dir)? {
-                scan_file(&path, &mut references);
+    for (key, target) in verify {
+        let Some(language) = Language::from_key(key) else {
+            continue;
+        };
+        for dir_name in &target.dirs {
+            let dir = project_dir.join(dir_name);
+            if dir.is_dir() {
+                for path in source_files(&dir, &language)? {
+                    scan_file(&path, &language, &mut references);
+                }
             }
         }
     }
@@ -28,34 +90,38 @@ pub fn scan_project(project_dir: &Path) -> io::Result<Vec<VerifyReference>> {
     Ok(references)
 }
 
-fn rust_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
+fn source_files(dir: &Path, language: &Language) -> io::Result<Vec<PathBuf>> {
     let mut paths = Vec::new();
-    collect_rust_files(dir, &mut paths)?;
+    collect_source_files(dir, language, &mut paths)?;
     paths.sort();
     Ok(paths)
 }
 
-fn collect_rust_files(dir: &Path, paths: &mut Vec<PathBuf>) -> io::Result<()> {
+fn collect_source_files(
+    dir: &Path,
+    language: &Language,
+    paths: &mut Vec<PathBuf>,
+) -> io::Result<()> {
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {
-            collect_rust_files(&path, paths)?;
-        } else if path.extension().is_some_and(|ext| ext == "rs") {
+            collect_source_files(&path, language, paths)?;
+        } else if path
+            .extension()
+            .is_some_and(|ext| language.extensions().iter().any(|known| ext == *known))
+        {
             paths.push(path);
         }
     }
     Ok(())
 }
 
-fn scan_file(path: &Path, references: &mut Vec<VerifyReference>) {
+fn scan_file(path: &Path, language: &Language, references: &mut Vec<VerifyReference>) {
     let Ok(source) = fs::read(path) else {
         return;
     };
     let mut parser = Parser::new();
-    if parser
-        .set_language(&tree_sitter_rust::LANGUAGE.into())
-        .is_err()
-    {
+    if parser.set_language(&language.grammar()).is_err() {
         return;
     }
     let Some(tree) = parser.parse(&source, None) else {

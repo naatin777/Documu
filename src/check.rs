@@ -55,9 +55,14 @@ pub fn run() -> io::Result<()> {
     {
         errors.push(error);
     }
-    if let Some(requirements) = clean_dirs.get(crate::docs::REQUIREMENTS_DIR_NAME) {
+    for message in crate::verify_scan::scan_target_errors(&project_dir, &config.verify) {
+        errors.push(io::Error::new(io::ErrorKind::InvalidData, message));
+    }
+    if crate::verify_scan::has_scan_targets(&config.verify)
+        && let Some(requirements) = clean_dirs.get(crate::docs::REQUIREMENTS_DIR_NAME)
+    {
         let ids: BTreeSet<String> = requirements.iter().map(|(path, _)| file_id(path)).collect();
-        match crate::verify_scan::scan_project(&project_dir) {
+        match crate::verify_scan::scan_project(&project_dir, &config.verify) {
             Ok(references) => {
                 if let Err(error) = validate_verify_references(&ids, &references) {
                     errors.push(error);
