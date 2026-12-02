@@ -1,0 +1,8 @@
+version: 1
+statement: "`.agents/skills` に同名のskillがないとき、documu skills installはdocumuに同梱されたすべてのskillを `.agents/skills/<skill名>/SKILL.md` に書き出す"
+realizes:
+  - documu-skills-are-in-project
+fit_criterion:
+  - given: "`documu.yml` も `.agents` ディレクトリも存在しないディレクトリ"
+    when: documu skills installを実行する
+    then: "`.agents/skills/creating-documu-docs/SKILL.md` と `.agents/skills/reviewing-documu-docs/SKILL.md` が作られ、内容はdocumuに同梱されたものと一致する"
