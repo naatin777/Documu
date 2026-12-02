@@ -55,6 +55,17 @@ pub fn run() -> io::Result<()> {
     {
         errors.push(error);
     }
+    if let Some(requirements) = clean_dirs.get(crate::docs::REQUIREMENTS_DIR_NAME) {
+        let ids: BTreeSet<String> = requirements.iter().map(|(path, _)| file_id(path)).collect();
+        match crate::verify_scan::scan_project(&project_dir) {
+            Ok(references) => {
+                if let Err(error) = validate_verify_references(&ids, &references) {
+                    errors.push(error);
+                }
+            }
+            Err(error) => errors.push(error),
+        }
+    }
     if errors.is_empty() {
         Ok(())
     } else {
@@ -146,7 +157,7 @@ fn file_id(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn is_valid_document_id(id: &str) -> bool {
+pub(crate) fn is_valid_document_id(id: &str) -> bool {
     !id.is_empty()
         && id.split('-').all(|part| {
             !part.is_empty()
@@ -341,6 +352,33 @@ pub(crate) fn validate_requirements_links(
     invalid_data_errors("requirements are invalid", errors)
 }
 
+fn validate_verify_references(
+    requirement_ids: &BTreeSet<String>,
+    references: &[crate::verify_scan::VerifyReference],
+) -> io::Result<()> {
+    let mut errors = Vec::new();
+    for reference in references {
+        if !requirement_ids.contains(&reference.requirement_id) {
+            errors.push(format!(
+                "{}:{}: verify reference targets unknown requirement: {}",
+                reference.path.display(),
+                reference.line,
+                reference.requirement_id
+            ));
+        }
+    }
+    let referenced: BTreeSet<&str> = references
+        .iter()
+        .map(|reference| reference.requirement_id.as_str())
+        .collect();
+    for id in requirement_ids {
+        if !referenced.contains(id.as_str()) {
+            errors.push(format!("{id}: requirement has no verify reference"));
+        }
+    }
+    invalid_data_errors("verify references are invalid", errors)
+}
+
 pub(crate) fn validate_glossary_uniqueness(instance: &Value) -> io::Result<()> {
     let Some(terms) = instance.get("terms").and_then(Value::as_array) else {
         return Ok(());
@@ -483,6 +521,7 @@ mod tests {
     }
 
     #[test]
+    // documu: verify invalid-document-structure-is-error
     fn missing_required_purpose_field_fails() {
         let missing_audience = VALID_PURPOSE.replace("audience: aud\n", "");
 
@@ -682,6 +721,7 @@ mod tests {
     }
 
     #[test]
+    // documu: verify duplicate-glossary-term-is-error
     fn duplicate_term_names_fail() {
         let duplicate_terms = "version: 1\nterms:\n  - term: Documu\n    definition: one\n  - term: Documu\n    definition: two\n";
 
@@ -876,6 +916,7 @@ mod tests {
     }
 
     #[test]
+    // documu: verify terminal-goal-without-responsibility-is-error
     fn graph_terminal_goal_without_responsibility_fails() {
         let files = goal_files(&[(
             "a-goal",
@@ -892,6 +933,7 @@ mod tests {
     }
 
     #[test]
+    // documu: verify intermediate-goal-with-responsibility-is-error
     fn graph_intermediate_goal_with_responsibility_fails() {
         let files = goal_files(&[
             (
@@ -914,6 +956,7 @@ mod tests {
     }
 
     #[test]
+    // documu: verify refinement-cycle-is-error
     fn graph_cycle_fails() {
         let files = goal_files(&[
             ("goal-a", "version: 1\nstatement: s\nrefines:\n  - goal-b\n"),
