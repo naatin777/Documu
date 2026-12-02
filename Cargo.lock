@@ -257,6 +257,7 @@ dependencies = [
  "clap",
  "jsonschema",
  "predicates",
+ "regex",
  "serde",
  "serde-saphyr",
  "serde_json",

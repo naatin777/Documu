@@ -1,13 +1,11 @@
+use regex::Regex;
 use std::fmt;
+use std::sync::LazyLock;
 
 fn is_valid_id(value: &str) -> bool {
-    !value.is_empty()
-        && value.split('-').all(|part| {
-            !part.is_empty()
-                && part
-                    .bytes()
-                    .all(|byte| byte.is_ascii_lowercase() || byte.is_ascii_digit())
-        })
+    static PATTERN: LazyLock<Regex> =
+        LazyLock::new(|| Regex::new(r"^[a-z0-9]+(-[a-z0-9]+)*$").unwrap());
+    PATTERN.is_match(value)
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, PartialOrd, Ord, Hash)]
