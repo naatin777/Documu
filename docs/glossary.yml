@@ -35,6 +35,8 @@ terms:
         reason: schema検証だけでなく整合チェック全体を含むため、サブコマンド名としては使わない
   - term: documu.yml
     definition: documuの設定ファイル。docsの置き場所と、verify referenceを探す言語とディレクトリを定める。
+  - term: skill
+    definition: "AIエージェントが作業手順として読む、`.agents/skills/<skill名>/SKILL.md` の文書。documuが同梱して `documu skills install` で書き出すものと、利用者が自分で置くものがあり、documuは同梱したものだけを書き換える。"
 open_questions:
   - docs内で使われた用語をどの精度で機械検出するか
   - avoid_termsの違反を文脈を考慮してどう機械検出するか
