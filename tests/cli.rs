@@ -97,3 +97,20 @@ fn empty_document_file_is_reported_as_empty() {
         .stderr(predicate::str::contains("purpose.yml"))
         .stderr(predicate::str::contains("empty"));
 }
+
+// documu: verify init-does-not-overwrite-existing-files
+#[test]
+fn init_preserves_existing_files_when_they_exist() {
+    let project = create_valid_project();
+    let config_path = project.path().join("documu.yml");
+    let before = fs::read_to_string(&config_path).unwrap();
+
+    documu()
+        .arg("init")
+        .current_dir(project.path())
+        .assert()
+        .failure();
+
+    let after = fs::read_to_string(&config_path).unwrap();
+    assert_eq!(before, after);
+}
