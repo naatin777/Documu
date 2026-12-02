@@ -34,7 +34,7 @@ pub const DOCUMENT_TYPES: [DocumentType; 5] = [
     DocumentType {
         location: DocumentLocation::File(GLOSSARY_FILE_NAME),
         schema_yaml: GLOSSARY_SCHEMA_YAML,
-        semantic_validate: Some(crate::check::validate_glossary_uniqueness),
+        semantic_validate: Some(crate::check::glossary::validate_uniqueness),
         collection_validate: None,
     },
     DocumentType {
@@ -53,13 +53,13 @@ pub const DOCUMENT_TYPES: [DocumentType; 5] = [
         location: DocumentLocation::Dir(GOALS_DIR_NAME),
         schema_yaml: GOALS_SCHEMA_YAML,
         semantic_validate: None,
-        collection_validate: Some(crate::check::validate_goals_graph),
+        collection_validate: Some(crate::check::goals::validate),
     },
     DocumentType {
         location: DocumentLocation::Dir(REQUIREMENTS_DIR_NAME),
         schema_yaml: REQUIREMENTS_SCHEMA_YAML,
         semantic_validate: None,
-        collection_validate: Some(crate::check::validate_requirement_files),
+        collection_validate: Some(crate::check::requirements::validate_files),
     },
 ];
 
