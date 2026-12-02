@@ -1,13 +1,14 @@
 ---
 name: reviewing-documu-docs
-description: Documuのpurpose.yml、glossary.yml、ADR、goals、requirementsをschemaの文章guidanceに照らしてレビューする。これらの文書を作成・編集したあと、既存メモを移行するとき、またはユーザーがDocumu文書のレビューを求めたときに使う。
+description: Use to review Documu's purpose.yml, glossary.yml, ADRs, goals, and requirements against the prose guidance in their schemas, after creating or editing these documents, when migrating existing notes, or when the user asks for a review of Documu documents.
 ---
 
-# Documu文書のレビュー
+# Reviewing Documu documents
 
-`documu check` は構造検証であり、意味的な適合を保証しない。意味の正本はschemaのdescription。
+`documu check` validates structure and does not guarantee semantic fit. The source of truth for meaning is the schema descriptions.
 
-1. `documu schema purpose|glossary|adr|goals|requirements` で対象schemaを読み直し、各フィールドをdescriptionと照合する。チェックリストをここに複写しない — 常にschemaを読む
-2. 1ファイルからは判断できない論点(goalsのsufficiency等)はグラフ全体を読んで判断する
-3. 「この文書が制約していない振る舞いの次元は何か」を列挙し、意図的な自由か見落としかをユーザーと確認する
-4. semantic reviewのあとに `documu check` を実行し、結果を分けて報告する
+1. Re-read the target schema with `documu schema purpose|glossary|adr|goals|requirements` and check each field against its description. Do not copy a checklist here; always read the schema.
+2. Judge points that one file cannot settle (such as goal sufficiency) by reading the whole graph.
+3. List the dimensions of behavior the document does not constrain, and confirm with the user whether each is intentional freedom or an oversight.
+4. Split findings into wording fixes and intent changes. Fix wording directly. Confirm intent changes (goal parent/child relations, responsibility, the meaning of a term, scope, non_goals) with the user before applying them.
+5. After the semantic review, run `documu check` and report the two results separately.
