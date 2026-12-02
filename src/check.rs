@@ -101,6 +101,12 @@ fn check_file(path: &Path, document: &crate::docs::DocumentType) -> io::Result<V
             error
         }
     })?;
+    if content.trim().is_empty() {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidData,
+            format!("{} is empty", path.display()),
+        ));
+    }
     let instance = validate_content(&content, document.schema_yaml, document.semantic_validate)
         .map_err(|error| {
             io::Error::new(
