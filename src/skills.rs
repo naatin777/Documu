@@ -9,7 +9,7 @@ pub struct BundledSkill {
 
 pub const SKILLS_DIR: &str = ".agents/skills";
 
-pub const BUNDLED_SKILLS: [BundledSkill; 2] = [
+pub const BUNDLED_SKILLS: [BundledSkill; 3] = [
     BundledSkill {
         name: "creating-documu-docs",
         content: include_str!("../.agents/skills/creating-documu-docs/SKILL.md"),
@@ -17,6 +17,10 @@ pub const BUNDLED_SKILLS: [BundledSkill; 2] = [
     BundledSkill {
         name: "reviewing-documu-docs",
         content: include_str!("../.agents/skills/reviewing-documu-docs/SKILL.md"),
+    },
+    BundledSkill {
+        name: "reviewing-code-naming",
+        content: include_str!("../.agents/skills/reviewing-code-naming/SKILL.md"),
     },
 ];
 

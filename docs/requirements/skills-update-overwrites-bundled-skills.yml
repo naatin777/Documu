@@ -5,7 +5,7 @@ realizes:
 fit_criterion:
   - given: "`.agents/skills/creating-documu-docs/SKILL.md` が内容 `old` で存在し、`.agents/skills/my-own-skill/SKILL.md` が内容 `mine` で存在する"
     when: documu skills updateを実行する
-    then: "`creating-documu-docs/SKILL.md` の内容はdocumuに同梱されたものと一致し、`reviewing-documu-docs/SKILL.md` も作られ、`my-own-skill/SKILL.md` の内容は `mine` のまま"
+    then: "`creating-documu-docs/SKILL.md` の内容はdocumuに同梱されたものと一致し、同梱された他のskillもすべて作られ、`my-own-skill/SKILL.md` の内容は `mine` のまま"
 non_goals:
   - 以前のdocumuが同梱していて現在は同梱していないskillの削除
   - 利用者がSKILL.mdに加えた編集の保持

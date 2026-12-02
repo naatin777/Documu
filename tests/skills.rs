@@ -24,6 +24,23 @@ fn installed_skill(project: &TempDir, name: &str) -> PathBuf {
         .join("SKILL.md")
 }
 
+fn bundled_skill_names() -> Vec<String> {
+    let skills_dir = Path::new(env!("CARGO_MANIFEST_DIR")).join(".agents/skills");
+    let mut names: Vec<String> = fs::read_dir(skills_dir)
+        .unwrap()
+        .filter_map(|entry| {
+            let entry = entry.unwrap();
+            entry
+                .file_type()
+                .unwrap()
+                .is_dir()
+                .then(|| entry.file_name().to_string_lossy().into_owned())
+        })
+        .collect();
+    names.sort();
+    names
+}
+
 // documu: verify skills-install-writes-bundled-skills
 #[test]
 fn skills_install_writes_bundled_skills() {
@@ -35,10 +52,10 @@ fn skills_install_writes_bundled_skills() {
         .assert()
         .success();
 
-    for name in ["creating-documu-docs", "reviewing-documu-docs"] {
+    for name in bundled_skill_names() {
         assert_eq!(
-            fs::read_to_string(installed_skill(&project, name)).unwrap(),
-            bundled_skill(name)
+            fs::read_to_string(installed_skill(&project, &name)).unwrap(),
+            bundled_skill(&name)
         );
     }
 }
@@ -79,13 +96,11 @@ fn skills_update_overwrites_bundled_skills() {
         .assert()
         .success();
 
-    assert_eq!(
-        fs::read_to_string(&stale).unwrap(),
-        bundled_skill("creating-documu-docs")
-    );
-    assert_eq!(
-        fs::read_to_string(installed_skill(&project, "reviewing-documu-docs")).unwrap(),
-        bundled_skill("reviewing-documu-docs")
-    );
+    for name in bundled_skill_names() {
+        assert_eq!(
+            fs::read_to_string(installed_skill(&project, &name)).unwrap(),
+            bundled_skill(&name)
+        );
+    }
     assert_eq!(fs::read_to_string(&own).unwrap(), "mine");
 }
