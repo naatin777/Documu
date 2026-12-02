@@ -3,6 +3,7 @@ mod config;
 mod docs;
 mod init;
 mod schema;
+mod skills;
 mod verify_scan;
 
 use clap::{Parser, Subcommand};
@@ -35,6 +36,19 @@ enum Commands {
         #[command(subcommand)]
         schema_type: SchemaType,
     },
+    #[command(about = "Manage the bundled agent skills")]
+    Skills {
+        #[command(subcommand)]
+        action: SkillsCommand,
+    },
+}
+
+#[derive(Subcommand)]
+enum SkillsCommand {
+    #[command(about = "Write the bundled agent skills into .agents/skills")]
+    Install,
+    #[command(about = "Overwrite .agents/skills with the bundled agent skills")]
+    Update,
 }
 
 fn main() -> ExitCode {
@@ -65,6 +79,19 @@ fn main() -> ExitCode {
                 ExitCode::FAILURE
             }
         },
+        Commands::Skills { action } => {
+            let result = match action {
+                SkillsCommand::Install => skills::run_install(),
+                SkillsCommand::Update => skills::run_update(),
+            };
+            match result {
+                Ok(()) => ExitCode::SUCCESS,
+                Err(error) => {
+                    eprintln!("error: {error}");
+                    ExitCode::FAILURE
+                }
+            }
+        }
     }
 }
 
@@ -112,5 +139,29 @@ mod tests {
                 _ => unreachable!(),
             }
         }
+    }
+
+    #[test]
+    fn parses_skills_install_command() {
+        let cli = Cli::try_parse_from(["documu", "skills", "install"]).unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Commands::Skills {
+                action: SkillsCommand::Install
+            }
+        ));
+    }
+
+    #[test]
+    fn parses_skills_update_command() {
+        let cli = Cli::try_parse_from(["documu", "skills", "update"]).unwrap();
+
+        assert!(matches!(
+            cli.command,
+            Commands::Skills {
+                action: SkillsCommand::Update
+            }
+        ));
     }
 }
