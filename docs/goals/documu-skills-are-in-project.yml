@@ -1,5 +1,5 @@
 version: 1
-statement: Documu文書の作成とレビューの手順が、documuを導入したプロジェクトの中にAIエージェント向けのskillとして置かれ、使っているdocumuと同じ内容に保たれている
+statement: Documuの作業手順が、documuを導入したプロジェクトの中にAIエージェント向けのskillとして置かれ、使っているdocumuと同じ内容に保たれている
 refines:
   - ai-and-human-read-same-docs
 responsibility: software

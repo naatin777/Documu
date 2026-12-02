@@ -5,4 +5,4 @@ realizes:
 fit_criterion:
   - given: "`documu.yml` も `.agents` ディレクトリも存在しないディレクトリ"
     when: documu skills installを実行する
-    then: "`.agents/skills/creating-documu-docs/SKILL.md` と `.agents/skills/reviewing-documu-docs/SKILL.md` が作られ、内容はdocumuに同梱されたものと一致する"
+    then: "documuに同梱されたすべてのskillについて `.agents/skills/<skill名>/SKILL.md` が作られ、内容は同梱されたものと一致する"
