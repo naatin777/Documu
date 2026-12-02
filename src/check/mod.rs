@@ -31,8 +31,9 @@ fn validate_documents(docs_dir: &Path, errors: &mut Vec<io::Error>) -> io::Resul
         match document.location {
             DocumentLocation::File(file_name) => {
                 let path = docs_dir.join(file_name);
-                if let Err(error) = schema::validate_file(&path, &document) {
-                    errors.push(error);
+                match schema::validate_file(&path, &document) {
+                    Ok(_) => println!("{}: valid", path.display()),
+                    Err(error) => errors.push(error),
                 }
             }
             DocumentLocation::Dir(dir_name) => {
@@ -42,7 +43,10 @@ fn validate_documents(docs_dir: &Path, errors: &mut Vec<io::Error>) -> io::Resul
                     let error_count_before = errors.len();
                     for path in schema::yaml_files(&dir)? {
                         match schema::validate_file(&path, &document) {
-                            Ok(instance) => instances.push((path, instance)),
+                            Ok(instance) => {
+                                println!("{}: valid", path.display());
+                                instances.push((path, instance));
+                            }
                             Err(error) => errors.push(error),
                         }
                     }
