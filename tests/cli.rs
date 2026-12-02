@@ -73,8 +73,11 @@ fn unknown_goal_reference_is_reported_naming_the_id() {
 // documu: verify schema-command-prints-authoritative-schema
 #[test]
 fn schema_goals_stdout_matches_the_schema_file() {
-    let expected =
-        fs::read(concat!(env!("CARGO_MANIFEST_DIR"), "/schemas/goals.schema.yaml")).unwrap();
+    let expected = fs::read(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/schemas/goals.schema.yaml"
+    ))
+    .unwrap();
 
     let assert = documu().args(["schema", "goals"]).assert().success();
     assert_eq!(assert.get_output().stdout, expected);
