@@ -4,15 +4,48 @@ use std::fs;
 use std::path::Path;
 use tempfile::TempDir;
 
-const VALID_PURPOSE: &str = "version: 1\nsummary: sum\naudience: aud\nproblem:\n  failures:\n    - fail\n  root_cause: cause\n  existing_limits:\n    - approach: app\n      limitation: lim\ntarget:\n  change: ch\n  criteria:\n    - crit\nnon_goals:\n    - ng\n";
-const VALID_GLOSSARY: &str = "version: 1\nterms: []\n";
-const LEAF_GOAL: &str =
-    "version: 1\nstatement: leaf\nrefines:\n  - purpose\nresponsibility: software\n";
+const VALID_PURPOSE: &str = r"version: 1
+summary: sum
+audience: aud
+problem:
+  failures:
+    - fail
+  root_cause: cause
+  existing_limits:
+    - approach: app
+      limitation: lim
+target:
+  change: ch
+  criteria:
+    - crit
+non_goals:
+    - ng
+";
+const VALID_GLOSSARY: &str = r"version: 1
+terms: []
+";
+const LEAF_GOAL: &str = r"version: 1
+statement: leaf
+refines:
+  - purpose
+responsibility: software
+";
 
-const NO_VERIFY: &str = "version: 1\ndocs_dir: docs\n";
-const RUST_SRC_VERIFY: &str = "version: 1\ndocs_dir: docs\nverify:\n  rust:\n    dirs: [src]\n";
-const KOTLIN_APP_VERIFY: &str =
-    "version: 1\ndocs_dir: docs\nverify:\n  kotlin:\n    dirs: [app/src]\n";
+const NO_VERIFY: &str = r"version: 1
+docs_dir: docs
+";
+const RUST_SRC_VERIFY: &str = r"version: 1
+docs_dir: docs
+verify:
+  rust:
+    dirs: [src]
+";
+const KOTLIN_APP_VERIFY: &str = r"version: 1
+docs_dir: docs
+verify:
+  kotlin:
+    dirs: [app/src]
+";
 
 fn write_project_file(project: &Path, relative: &str, content: &str) {
     let path = project.join(relative);
@@ -23,7 +56,15 @@ fn write_project_file(project: &Path, relative: &str, content: &str) {
 }
 
 fn requirement_yaml() -> &'static str {
-    "version: 1\nstatement: some requirement\nrealizes:\n  - leaf-goal\nfit_criterion:\n  - given: something\n    when: acting\n    then: result\n"
+    r"version: 1
+statement: some requirement
+realizes:
+  - leaf-goal
+fit_criterion:
+  - given: something
+    when: acting
+    then: result
+"
 }
 
 fn create_project_with_requirement_and_config(id: &str, documu_yml: &str) -> TempDir {
@@ -51,7 +92,9 @@ fn verify_reference_in_comment_counts_as_reference() {
     write_project_file(
         project.path(),
         "src/main.rs",
-        "// documu: verify some-requirement\nfn main() {}\n",
+        r"// documu: verify some-requirement
+fn main() {}
+",
     );
 
     documu()
@@ -68,7 +111,10 @@ fn marker_in_string_literal_does_not_count_as_reference() {
     write_project_file(
         project.path(),
         "src/main.rs",
-        "fn main() {\n    let _s = \"documu: verify some-requirement\";\n}\n",
+        r#"fn main() {
+    let _s = "documu: verify some-requirement";
+}
+"#,
     );
 
     documu()
@@ -86,7 +132,9 @@ fn kotlin_verify_reference_in_configured_dir_counts_as_reference() {
     write_project_file(
         project.path(),
         "app/src/test/ReceiptTest.kt",
-        "// documu: verify some-requirement\nclass ReceiptTest\n",
+        r"// documu: verify some-requirement
+class ReceiptTest
+",
     );
 
     documu()
@@ -138,7 +186,9 @@ fn marker_in_kotlin_string_template_does_not_count_as_reference() {
     write_project_file(
         project.path(),
         "app/src/Receipt.kt",
-        "val x = 1\nval s = \"${x} documu: verify some-requirement\"\n",
+        r#"val x = 1
+val s = "${x} documu: verify some-requirement"
+"#,
     );
 
     documu()
@@ -156,7 +206,8 @@ fn marker_in_kotlin_raw_string_does_not_count_as_reference() {
     write_project_file(
         project.path(),
         "app/src/Receipt.kt",
-        "val s = \"\"\"a\"b // documu: verify some-requirement\"\"\"\n",
+        r#"val s = """a"b // documu: verify some-requirement"""
+"#,
     );
 
     documu()
@@ -184,7 +235,12 @@ fn check_without_verify_config_skips_verify_reference_validation() {
 fn check_with_empty_verify_dirs_skips_verify_reference_validation() {
     let project = create_project_with_requirement_and_config(
         "some-requirement",
-        "version: 1\ndocs_dir: docs\nverify:\n  rust:\n    dirs: []\n",
+        r"version: 1
+docs_dir: docs
+verify:
+  rust:
+    dirs: []
+",
     );
 
     documu()
@@ -199,12 +255,19 @@ fn check_with_empty_verify_dirs_skips_verify_reference_validation() {
 fn missing_verify_dir_is_an_error_naming_the_dir() {
     let project = create_project_with_requirement_and_config(
         "some-requirement",
-        "version: 1\ndocs_dir: docs\nverify:\n  rust:\n    dirs: [src, missing-dir]\n",
+        r"version: 1
+docs_dir: docs
+verify:
+  rust:
+    dirs: [src, missing-dir]
+",
     );
     write_project_file(
         project.path(),
         "src/main.rs",
-        "// documu: verify some-requirement\nfn main() {}\n",
+        r"// documu: verify some-requirement
+fn main() {}
+",
     );
 
     documu()
@@ -220,7 +283,12 @@ fn missing_verify_dir_is_an_error_naming_the_dir() {
 fn unsupported_verify_language_is_an_error_naming_the_language() {
     let project = create_project_with_requirement_and_config(
         "some-requirement",
-        "version: 1\ndocs_dir: docs\nverify:\n  python:\n    dirs: [src]\n",
+        r"version: 1
+docs_dir: docs
+verify:
+  python:
+    dirs: [src]
+",
     );
     write_project_file(
         project.path(),
@@ -243,7 +311,10 @@ fn verify_reference_to_unknown_requirement_is_an_error_naming_the_id() {
     write_project_file(
         project.path(),
         "src/main.rs",
-        "// documu: verify some-requirement\n// documu: verify missing-requirement\nfn main() {}\n",
+        r"// documu: verify some-requirement
+// documu: verify missing-requirement
+fn main() {}
+",
     );
 
     documu()
