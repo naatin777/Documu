@@ -73,6 +73,28 @@ properties:
         then:
           description: The observable result.
           $ref: "#/$defs/nonBlankString"
+  verified_by:
+    description: |
+      The tests that verify this requirement.
+      - `file` is the path to the test file relative to the project root, and `test` is the name of the test in that file: the function name for annotation-style tests such as Rust's `#[test]`, or the string literal for frameworks that name tests with strings.
+      - List every test that verifies this requirement. One requirement may be verified by many tests, and one test may verify many requirements.
+      - `documu check` treats a requirement without any verification test as a violation, reports an entry whose file does not exist, whose test does not exist in the file, or whose test is not actually a test, and reports tests in the scanned directories that no requirement lists.
+      - Write entries so that each pair identifies exactly one test. Do not write the same pair twice in one requirement.
+    type: array
+    minItems: 1
+    items:
+      type: object
+      additionalProperties: false
+      required:
+        - file
+        - test
+      properties:
+        file:
+          description: The path to the test file relative to the project root.
+          $ref: "#/$defs/nonBlankString"
+        test:
+          description: The name of the test in the file.
+          $ref: "#/$defs/nonBlankString"
   non_goals:
     description: |
       What this requirement does not include.

@@ -1,8 +1,0 @@
-version: 1
-statement: コメントに書かれた検証参照が存在しないrequirement idを指しているとき、documu checkはそのidを指名するエラーを報告する
-realizes:
-  - requirements-are-traced-to-tests
-fit_criterion:
-  - given: "id `missing-requirement` を持つrequirementが存在せず、ソースファイルのコメントに `// documu: verify missing-requirement` と書かれている"
-    when: documu checkを実行する
-    then: "標準エラー出力に `missing-requirement` が含まれる"

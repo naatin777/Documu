@@ -1,11 +1,11 @@
 version: 1
-statement: "`documu.yml` に `verify` がない、またはすべての言語の `dirs` が空のとき、documu checkは検証参照に関する違反を報告しない"
+statement: "`documu.yml` に `verify` がない、またはすべての言語の `dirs` が空のとき、documu checkは列挙されないテストの違反を報告しない"
 realizes:
   - requirements-are-traced-to-tests
 fit_criterion:
-  - given: "`documu.yml` に `verify` がなく、requirement `some-requirement` が存在し、どのソースファイルにも `documu: verify some-requirement` が書かれていない"
+  - given: "`documu.yml` に `verify` がなく、requirement `some-requirement` のverified_byにテストが1件列挙され、`src/foo_test.rs` にそのテスト以外のテストがある"
     when: documu checkを実行する
-    then: "`some-requirement` に検証参照がないという違反は報告されない"
-  - given: "`documu.yml` に `verify: {rust: {dirs: []}}` と書かれ、requirement `some-requirement` が存在し、どのソースファイルにも `documu: verify some-requirement` が書かれていない"
+    then: 列挙されないテストの違反は報告されない
+  - given: "`documu.yml` に `verify: {rust: {dirs: []}}` と書かれ、requirement `some-requirement` のverified_byにテストが1件列挙され、`src/foo_test.rs` にそのテスト以外のテストがある"
     when: documu checkを実行する
-    then: "`some-requirement` に検証参照がないという違反は報告されない"
+    then: 列挙されないテストの違反は報告されない
