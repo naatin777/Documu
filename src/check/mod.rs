@@ -4,9 +4,9 @@ pub(crate) mod requirements;
 pub(crate) mod schema;
 pub(crate) mod verify;
 
-use crate::error::{Error, Result};
 use crate::config::load_config;
 use crate::docs::{DOCUMENT_TYPES, DocumentLocation};
+use crate::error::{Error, Result};
 use crate::id::RequirementId;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -134,14 +134,12 @@ pub(super) fn invalid_data_errors(header: &str, errors: Vec<String>) -> Result<(
     if errors.is_empty() {
         Ok(())
     } else {
-        Err(Error::Invalid(format!("{header}\n{}", errors.join("\n")),
-        ))
+        Err(Error::Invalid(format!("{header}\n{}", errors.join("\n"))))
     }
 }
 
 pub(super) fn parse_instance<T: serde::de::DeserializeOwned>(instance: &Value) -> Result<T> {
-    serde_json::from_value(instance.clone())
-        .map_err(|error| Error::Invalid(error.to_string()))
+    serde_json::from_value(instance.clone()).map_err(|error| Error::Invalid(error.to_string()))
 }
 
 #[cfg(test)]

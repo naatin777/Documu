@@ -1,5 +1,5 @@
-use crate::error::{Error, Result};
 use crate::docs::{DocumentType, SemanticValidate};
+use crate::error::{Error, Result};
 use serde_json::Value;
 use std::fs;
 use std::io;
@@ -25,14 +25,10 @@ pub(crate) fn validate_file(path: &Path, document: &DocumentType) -> Result<Valu
         }
     })?;
     if content.trim().is_empty() {
-        return Err(Error::Invalid(format!("{} is empty", path.display()),
-        ));
+        return Err(Error::Invalid(format!("{} is empty", path.display())));
     }
     let instance = validate_content(&content, document.schema_yaml, document.semantic_validate)
-        .map_err(|error| {
-            Error::Invalid(format!("{} is invalid\n{}", path.display(), error),
-            )
-        })?;
+        .map_err(|error| Error::Invalid(format!("{} is invalid\n{}", path.display(), error)))?;
     Ok(instance)
 }
 
@@ -51,8 +47,8 @@ pub(crate) fn validate_content(
 pub(crate) fn validate_document(content: &str, schema_yaml: &str) -> Result<Value> {
     let instance: Value = parse_yaml(content)?;
     let schema: Value = parse_yaml(schema_yaml)?;
-    let validator = jsonschema::validator_for(&schema)
-        .map_err(|error| Error::Invalid(error.to_string()))?;
+    let validator =
+        jsonschema::validator_for(&schema).map_err(|error| Error::Invalid(error.to_string()))?;
 
     let errors = validator
         .iter_errors(&instance)
@@ -68,8 +64,7 @@ pub(crate) fn validate_document(content: &str, schema_yaml: &str) -> Result<Valu
     if errors.is_empty() {
         Ok(instance)
     } else {
-        Err(Error::Invalid(errors.join("\n"),
-        ))
+        Err(Error::Invalid(errors.join("\n")))
     }
 }
 

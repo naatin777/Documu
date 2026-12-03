@@ -1,6 +1,6 @@
-use crate::error::Result;
 use super::goals::GoalGraph;
 use super::{file_id, invalid_data_errors, parse_instance};
+use crate::error::Result;
 use crate::id::{GoalId, RequirementId};
 use serde::Deserialize;
 use serde_json::Value;
@@ -29,10 +29,7 @@ pub(crate) fn validate_files(instances: &[(PathBuf, Value)]) -> Result<()> {
     invalid_data_errors("requirements are invalid", errors)
 }
 
-pub(crate) fn validate_links(
-    requirements: &[(PathBuf, Value)],
-    graph: &GoalGraph,
-) -> Result<()> {
+pub(crate) fn validate_links(requirements: &[(PathBuf, Value)], graph: &GoalGraph) -> Result<()> {
     let mut errors = Vec::new();
     for (path, instance) in requirements {
         let id = file_id(path);

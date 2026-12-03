@@ -1,5 +1,5 @@
-use crate::error::Result;
 use crate::config::VerifyTarget;
+use crate::error::Result;
 use crate::id::RequirementId;
 use std::collections::BTreeMap;
 use std::fs;
@@ -98,11 +98,7 @@ fn source_files(dir: &Path, language: &Language) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-fn collect_source_files(
-    dir: &Path,
-    language: &Language,
-    paths: &mut Vec<PathBuf>,
-) -> Result<()> {
+fn collect_source_files(dir: &Path, language: &Language, paths: &mut Vec<PathBuf>) -> Result<()> {
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {

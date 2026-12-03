@@ -41,8 +41,9 @@ pub fn install(project_dir: &Path) -> Result<Vec<PathBuf>> {
             .map(|path| path.display().to_string())
             .collect::<Vec<_>>()
             .join(", ");
-        return Err(Error::AlreadyExists(format!("files already exist: {names}"),
-        ));
+        return Err(Error::AlreadyExists(format!(
+            "files already exist: {names}"
+        )));
     }
     let mut written = Vec::new();
     for skill in &BUNDLED_SKILLS {

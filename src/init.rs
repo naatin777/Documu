@@ -1,6 +1,6 @@
-use crate::error::{Error, Result};
 use crate::config::{CONFIG_FILE_NAME, Config, create_file};
 use crate::docs::{DOCUMENT_TYPES, DocumentLocation, create_docs_scaffold};
+use crate::error::{Error, Result};
 use std::path::{Path, PathBuf};
 
 pub fn run(docs_dir: &Path) -> Result<()> {
@@ -12,8 +12,9 @@ pub fn run(docs_dir: &Path) -> Result<()> {
             .map(|path| path.display().to_string())
             .collect::<Vec<_>>()
             .join(", ");
-        return Err(Error::AlreadyExists(format!("files already exist: {file_list}"),
-        ));
+        return Err(Error::AlreadyExists(format!(
+            "files already exist: {file_list}"
+        )));
     }
     create_file(
         &project_dir,

@@ -1,7 +1,7 @@
 mod check;
-mod error;
 mod config;
 mod docs;
+mod error;
 mod id;
 mod init;
 mod schema;

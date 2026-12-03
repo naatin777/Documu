@@ -1,5 +1,5 @@
-use crate::error::Result;
 use super::invalid_data_errors;
+use crate::error::Result;
 use crate::id::RequirementId;
 use crate::verify_scan::VerifyReference;
 use std::collections::BTreeSet;

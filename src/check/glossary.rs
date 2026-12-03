@@ -21,8 +21,7 @@ pub(crate) fn validate_uniqueness(instance: &Value) -> Result<()> {
     if errors.is_empty() {
         Ok(())
     } else {
-        Err(Error::Invalid(errors.join("\n"),
-        ))
+        Err(Error::Invalid(errors.join("\n")))
     }
 }
 

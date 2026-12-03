@@ -1,5 +1,5 @@
-use crate::error::Result;
 use super::{file_id, invalid_data_errors, parse_instance};
+use crate::error::Result;
 use crate::id::GoalId;
 use serde::Deserialize;
 use serde_json::Value;

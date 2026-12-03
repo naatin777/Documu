@@ -71,8 +71,7 @@ pub fn create_file(project_dir: &Path, config: &Config) -> Result<PathBuf> {
 }
 
 fn serialize_config(config: &Config) -> Result<String> {
-    serde_saphyr::to_string(config)
-        .map_err(|error| Error::Invalid(error.to_string()))
+    serde_saphyr::to_string(config).map_err(|error| Error::Invalid(error.to_string()))
 }
 
 #[cfg(test)]
