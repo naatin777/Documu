@@ -29,7 +29,7 @@ fn render_declaration(
     let indent = "    ".repeat(depth);
     output.push_str(&indent);
     match style {
-        RenderStyle::Plain => output.push_str(&declaration.signature),
+        RenderStyle::Plain => output.push_str(declaration.signature.text()),
         RenderStyle::Ansi => output.push_str(&colorize_signature(&declaration.signature)),
     }
     if declaration.members.is_empty() {
