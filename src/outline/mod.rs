@@ -1,3 +1,4 @@
+mod color;
 mod files;
 mod format;
 mod go;
@@ -6,6 +7,8 @@ mod python;
 mod rust;
 mod swift;
 mod typescript;
+
+pub use color::ColorMode;
 
 use crate::error::Result;
 use ast_grep_core::Node;
@@ -100,7 +103,7 @@ pub(super) fn header_before_body<D: Doc>(node: &Node<D>, source: &str) -> String
     format::normalize_declaration(header)
 }
 
-pub fn run(paths: &[PathBuf], scope: OutlineScope) -> Result<()> {
+pub fn run(paths: &[PathBuf], scope: OutlineScope, color: ColorMode) -> Result<()> {
     let project_dir = std::env::current_dir()?;
     let targets = if paths.is_empty() {
         vec![project_dir.clone()]
@@ -108,7 +111,7 @@ pub fn run(paths: &[PathBuf], scope: OutlineScope) -> Result<()> {
         paths.to_vec()
     };
     let outlines = collect(&project_dir, &targets, scope)?;
-    let text = format::render_text(&outlines);
+    let text = format::render_text(&outlines, color.resolve_for_stdout());
     io::stdout().lock().write_all(text.as_bytes())?;
     Ok(())
 }
