@@ -1,8 +1,0 @@
-version: 1
-statement: 開発セッションで行われた設計判断がADRとしてdocsに記録されている
-refines:
-  - knowledge-aggregated-in-docs
-responsibility: ai-agent
-non_goals:
-  - AIエージェントを介さずに人間だけで行われた判断の記録
-  - 細かい実装選択のすべてを記録すること

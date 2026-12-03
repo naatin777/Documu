@@ -1,6 +1,5 @@
 use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
-use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -11,14 +10,6 @@ pub const CONFIG_FILE_NAME: &str = "documu.yml";
 pub struct Config {
     pub version: u32,
     pub docs_dir: String,
-    #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
-    pub verify: BTreeMap<String, VerifyTarget>,
-}
-
-#[derive(Debug, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
-pub struct VerifyTarget {
-    pub dirs: Vec<String>,
 }
 
 impl Config {
@@ -26,7 +17,6 @@ impl Config {
         Self {
             version: 1,
             docs_dir: docs_dir.into(),
-            verify: BTreeMap::new(),
         }
     }
 }
@@ -85,7 +75,6 @@ mod tests {
 
         assert!(yaml.contains("version: 1"));
         assert!(yaml.contains("docs_dir: docs"));
-        assert!(!yaml.contains("verify"));
     }
 
     #[test]

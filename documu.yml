@@ -1,5 +1,2 @@
 version: 1
 docs_dir: docs
-verify:
-  rust:
-    dirs: [tests]

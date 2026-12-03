@@ -27,3 +27,4 @@ alternatives:
     reason: BDDが歴史的に失敗した方向。step definitionとの二重メンテナンス、仕様の凍結、ツールへの依存が生じる。documuはテスト実行系ではなくdocsの検証系であり、役割を超えるため
   - alternative: fit_criterionを廃止してテストへ直接リンクする
     reason: 何をもって満たすかの判定方法が文書に残らず、テストを読まないと意図が分からなくなる。テストは実装詳細も含み実装と共に変化するため、意図の正本にできないため
+superseded_by: 2026-12-03-remove-goals-and-requirements.yml

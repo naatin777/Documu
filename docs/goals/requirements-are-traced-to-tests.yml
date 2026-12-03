@@ -1,9 +1,0 @@
-version: 1
-statement: requirementとそれを検証するテストの対応が機械的に検証され、対応を持たないrequirementや実在しないテストへの列挙、どのrequirementにも列挙されないテストが違反として検出される
-refines:
-  - purpose
-responsibility: software
-non_goals:
-  - テストがrequirementを正しく検証しているかの意味的な判定
-  - テストが実装コードを実際に実行したことの証明
-  - 実装コードとrequirementの対応付け

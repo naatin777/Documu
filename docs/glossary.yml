@@ -8,26 +8,6 @@ terms:
     definition: プロジェクトの語彙の意味と表記を一意に固定する文書種類。
   - term: ADR
     definition: ある時点で下した設計判断とその理由を記録する文書種類。現在の判断基準ではなく、判断の経緯を残す。
-  - term: goal
-    definition: purpose.ymlの目的のために成り立つべき状態を1ファイルに1件ずつ表す文書種類。refinesでつながり、purpose.ymlを根とするグラフを成す。
-  - term: requirement
-    definition: responsibilityが `software` のterminal goalを実現するために、ソフトウェアが満たすべき観測可能な振る舞いを1ファイルに1件ずつ表す文書種類。
-  - term: id
-    definition: goalとrequirementを識別する名前。ファイル名から `.yml` を除いたもので、小文字・数字・ハイフンだけからなる。
-  - term: refines
-    definition: goalが詳細化する上位のgoalのidを指すフィールド。最上位のgoalは、purpose.ymlを表す `purpose` を指す。
-  - term: terminal goal
-    definition: 他のgoalからrefinesされていないgoal。responsibilityを必ず持つ。
-  - term: intermediate goal
-    definition: 他のgoalからrefinesされているgoal。下位のgoalを通じて実現されるため、responsibilityを持たない。
-  - term: responsibility
-    definition: terminal goalの達成に責任を持つ主体。`software` のときだけrequirementで実現できる。
-  - term: realizes
-    definition: requirementが実現するterminal goalのidを指すフィールド。
-  - term: verification test
-    definition: requirementを検証するテスト。requirementはverified_byにfileとテスト名で列挙し、checkはそのテストが実在しテストであること、列挙されないテストがないことを確かめる。
-  - term: verified_by
-    definition: requirementがどのverification testで検証されるかを、fileとテスト名の組で列挙するフィールド。
   - term: schema
     definition: docsの構造と記述ルールを定め、機械検証と文書作成の判断基準として使う正本。
   - term: check
@@ -42,7 +22,7 @@ terms:
   - term: skills
     definition: 同梱されたskillをプロジェクトに書き出すdocumuのサブコマンド。installは既存のファイルを上書きせず、updateは上書きを利用者が明示的に指示する操作として上書きする。
   - term: documu.yml
-    definition: documuの設定ファイル。docsの置き場所と、verification testを走査する言語とディレクトリを定める。
+    definition: documuの設定ファイル。docsの置き場所を定める。
   - term: skill
     definition: "AIエージェントが作業手順として読む、`.agents/skills/<skill名>/SKILL.md` の文書。documuが同梱して `documu skills install` で書き出すものと、利用者が自分で置くものがあり、documuは同梱したものだけを書き換える。"
 open_questions:

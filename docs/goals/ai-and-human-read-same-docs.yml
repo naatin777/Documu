@@ -1,4 +1,0 @@
-version: 1
-statement: AIエージェントと人間のどちらも、判断の根拠をdocsの内容に基づいて説明できる
-refines:
-  - purpose

@@ -1,5 +1,0 @@
-version: 1
-statement: docsの書き方の正本がschemaのdescriptionとして機械的に読み出せる形で保持されている
-refines:
-  - ai-and-human-read-same-docs
-responsibility: software
