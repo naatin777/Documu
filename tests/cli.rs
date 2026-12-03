@@ -148,3 +148,30 @@ fn outline_prints_typescript_exports() {
         .success()
         .stdout(predicate::str::contains("function helper()"));
 }
+
+#[test]
+fn outline_prints_go_exports() {
+    let project = TempDir::new().unwrap();
+    write_project_file(
+        project.path(),
+        "pkg/auth/auth.go",
+        "package auth\n\ntype UserID string\nfunc Login(id UserID) bool { return true }\nfunc helper() {}\n",
+    );
+
+    documu()
+        .arg("outline")
+        .current_dir(project.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("// pkg/auth/auth.go"))
+        .stdout(predicate::str::contains("type UserID string"))
+        .stdout(predicate::str::contains("func Login(id UserID) bool"))
+        .stdout(predicate::str::contains("func helper()").not());
+
+    documu()
+        .args(["outline", "--all"])
+        .current_dir(project.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("func helper()"));
+}
