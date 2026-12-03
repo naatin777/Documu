@@ -175,3 +175,32 @@ fn outline_prints_go_exports() {
         .success()
         .stdout(predicate::str::contains("func helper()"));
 }
+
+#[test]
+fn outline_prints_python_declarations() {
+    let project = TempDir::new().unwrap();
+    write_project_file(
+        project.path(),
+        "app/auth.py",
+        "class AuthService:\n    def login(self, user_id: str) -> bool:\n        return True\n\ndef _helper() -> None:\n    pass\n",
+    );
+
+    documu()
+        .arg("outline")
+        .current_dir(project.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("// app/auth.py"))
+        .stdout(predicate::str::contains("class AuthService {"))
+        .stdout(predicate::str::contains(
+            "def login(self, user_id: str) -> bool",
+        ))
+        .stdout(predicate::str::contains("def _helper()").not());
+
+    documu()
+        .args(["outline", "--all"])
+        .current_dir(project.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("def _helper() -> None"));
+}
