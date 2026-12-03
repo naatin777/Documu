@@ -1,8 +1,9 @@
 use crate::config::VerifyTarget;
+use crate::diagnostic::Diagnostic;
+use crate::error::Result;
 use crate::id::RequirementId;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use tree_sitter::{Language as Grammar, Node, Parser};
 
@@ -43,22 +44,27 @@ pub struct VerifyReference {
     pub line: usize,
 }
 
-pub fn scan_target_errors(
+pub fn scan_target_diagnostics(
     project_dir: &Path,
     verify: &BTreeMap<String, VerifyTarget>,
-) -> Vec<String> {
-    let mut errors = Vec::new();
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
     for (key, target) in verify {
         if Language::from_key(key).is_none() {
-            errors.push(format!("verify: unsupported language: {key}"));
+            diagnostics.push(Diagnostic::UnsupportedVerifyLanguage {
+                language: key.clone(),
+            });
         }
         for dir in &target.dirs {
             if !project_dir.join(dir).is_dir() {
-                errors.push(format!("verify: {key}: dir does not exist: {dir}"));
+                diagnostics.push(Diagnostic::VerifyDirNotFound {
+                    language: key.clone(),
+                    dir: dir.clone(),
+                });
             }
         }
     }
-    errors
+    diagnostics
 }
 
 pub fn has_scan_targets(verify: &BTreeMap<String, VerifyTarget>) -> bool {
@@ -70,7 +76,7 @@ pub fn has_scan_targets(verify: &BTreeMap<String, VerifyTarget>) -> bool {
 pub fn scan_project(
     project_dir: &Path,
     verify: &BTreeMap<String, VerifyTarget>,
-) -> io::Result<Vec<VerifyReference>> {
+) -> Result<Vec<VerifyReference>> {
     let mut references = Vec::new();
     for (key, target) in verify {
         let Some(language) = Language::from_key(key) else {
@@ -91,18 +97,14 @@ pub fn scan_project(
     Ok(references)
 }
 
-fn source_files(dir: &Path, language: &Language) -> io::Result<Vec<PathBuf>> {
+fn source_files(dir: &Path, language: &Language) -> Result<Vec<PathBuf>> {
     let mut paths = Vec::new();
     collect_source_files(dir, language, &mut paths)?;
     paths.sort();
     Ok(paths)
 }
 
-fn collect_source_files(
-    dir: &Path,
-    language: &Language,
-    paths: &mut Vec<PathBuf>,
-) -> io::Result<()> {
+fn collect_source_files(dir: &Path, language: &Language, paths: &mut Vec<PathBuf>) -> Result<()> {
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {

@@ -27,7 +27,7 @@ fn documu() -> Command {
     Command::cargo_bin("documu").unwrap()
 }
 
-// documu: verify violations-exit-nonzero
+// documu: verify diagnostics-exit-nonzero
 #[test]
 fn check_exits_zero_when_all_documents_are_valid() {
     let project = create_valid_project();
@@ -39,7 +39,7 @@ fn check_exits_zero_when_all_documents_are_valid() {
         .success();
 }
 
-// documu: verify violations-exit-nonzero
+// documu: verify diagnostics-exit-nonzero
 #[test]
 fn check_exits_nonzero_when_a_document_is_invalid() {
     let project = create_valid_project();

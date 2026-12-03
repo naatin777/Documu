@@ -1,3 +1,4 @@
+use crate::error::{Error, Result};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs::{self, OpenOptions};
@@ -30,16 +31,13 @@ impl Config {
     }
 }
 
-pub fn load_config(project_dir: &Path) -> io::Result<Config> {
+pub fn load_config(project_dir: &Path) -> Result<Config> {
     let path = project_dir.join(CONFIG_FILE_NAME);
     let content = fs::read_to_string(&path).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("{CONFIG_FILE_NAME} not found. Run `documu init` first"),
-            )
+            Error::ConfigNotFound
         } else {
-            error
+            Error::Io(error)
         }
     })?;
     serde_saphyr::from_str_with_options(
@@ -49,10 +47,10 @@ pub fn load_config(project_dir: &Path) -> io::Result<Config> {
             underscored_numbers_as_strings: true,
         },
     )
-    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    .map_err(|error| Error::InvalidConfig(error.to_string()))
 }
 
-pub fn create_file(project_dir: &Path, config: &Config) -> io::Result<PathBuf> {
+pub fn create_file(project_dir: &Path, config: &Config) -> Result<PathBuf> {
     let path = project_dir.join(CONFIG_FILE_NAME);
     let yaml = serialize_config(config)?;
     let mut file = OpenOptions::new()
@@ -61,21 +59,19 @@ pub fn create_file(project_dir: &Path, config: &Config) -> io::Result<PathBuf> {
         .open(&path)
         .map_err(|error| {
             if error.kind() == io::ErrorKind::AlreadyExists {
-                io::Error::new(
-                    io::ErrorKind::AlreadyExists,
-                    format!("{CONFIG_FILE_NAME} already exists"),
-                )
+                Error::AlreadyExists {
+                    files: vec![path.clone()],
+                }
             } else {
-                error
+                Error::Io(error)
             }
         })?;
     file.write_all(yaml.as_bytes())?;
     Ok(path)
 }
 
-fn serialize_config(config: &Config) -> io::Result<String> {
-    serde_saphyr::to_string(config)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+fn serialize_config(config: &Config) -> Result<String> {
+    serde_saphyr::to_string(config).map_err(|error| Error::InvalidConfig(error.to_string()))
 }
 
 #[cfg(test)]
@@ -122,7 +118,7 @@ mod tests {
 
         let error = create_file(dir.path(), &Config::new("docs")).unwrap_err();
 
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(matches!(error, Error::AlreadyExists { .. }));
         assert_eq!(fs::read_to_string(&path).unwrap(), "existing");
     }
 }

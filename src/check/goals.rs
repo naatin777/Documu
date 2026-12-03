@@ -1,9 +1,9 @@
-use super::{file_id, invalid_data_errors, parse_instance};
+use super::{file_id, parse_instance};
+use crate::diagnostic::Diagnostic;
 use crate::id::GoalId;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io;
 use std::path::PathBuf;
 
 #[derive(Deserialize)]
@@ -33,10 +33,10 @@ pub(crate) struct GoalGraph {
 }
 
 impl GoalGraph {
-    pub(crate) fn build(instances: &[(PathBuf, Value)]) -> io::Result<Self> {
+    pub(crate) fn build(instances: &[(PathBuf, Value)]) -> Result<Self, Diagnostic> {
         let mut goals = BTreeMap::new();
         for (path, instance) in instances {
-            let goal = parse_instance::<Goal>(instance)?;
+            let goal = parse_instance::<Goal>(instance, path)?;
             if let Some(id) = GoalId::parse(&file_id(path)) {
                 goals.insert(id, goal);
             }
@@ -57,22 +57,28 @@ impl GoalGraph {
     }
 }
 
-pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> io::Result<()> {
+pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
     for (path, _) in instances {
         if GoalId::parse(&file_id(path)).is_none() {
-            errors.push(format!(
-                "{}: goal filename must be lowercase letters, digits, and hyphens, such as prevent-scope-creep.yml",
-                path.display()
-            ));
+            errors.push(Diagnostic::InvalidGoalFilename { path: path.clone() });
         }
     }
-    let graph = GoalGraph::build(instances)?;
+    let graph = match GoalGraph::build(instances) {
+        Ok(graph) => graph,
+        Err(diagnostic) => {
+            errors.push(diagnostic);
+            return errors;
+        }
+    };
     for (id, goal) in &graph.goals {
         let mut seen = BTreeSet::new();
         for target in &goal.refines {
             if !seen.insert(target.clone()) {
-                errors.push(format!("{id}: duplicate refines target: {target}"));
+                errors.push(Diagnostic::DuplicateRefinesTarget {
+                    goal: id.clone(),
+                    target: target.clone(),
+                });
             }
             let known = match RefinesTarget::parse(target) {
                 Some(RefinesTarget::Purpose) => true,
@@ -80,27 +86,30 @@ pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> io::Result<()> {
                 None => false,
             };
             if !known {
-                errors.push(format!("{id}: refines unknown goal: {target}"));
+                errors.push(Diagnostic::RefinesUnknownGoal {
+                    goal: id.clone(),
+                    target: target.clone(),
+                });
             }
         }
     }
     errors.extend(cycle_errors(&graph));
     for (id, goal) in &graph.goals {
         match (graph.is_terminal(id), &goal.responsibility) {
-            (false, Some(_)) => errors.push(format!(
-                "{id}: intermediate goal must not have responsibility because it is refined by other goals"
-            )),
-            (true, None) => errors.push(format!(
-                "{id}: terminal goal must have responsibility because no other goal refines it"
-            )),
+            (false, Some(_)) => {
+                errors.push(Diagnostic::IntermediateGoalWithResponsibility { goal: id.clone() })
+            }
+            (true, None) => {
+                errors.push(Diagnostic::TerminalGoalWithoutResponsibility { goal: id.clone() })
+            }
             _ => {}
         }
     }
-    invalid_data_errors("goals are invalid", errors)
+    errors
 }
 
-fn cycle_errors(graph: &GoalGraph) -> Vec<String> {
-    let mut errors = BTreeSet::new();
+fn cycle_errors(graph: &GoalGraph) -> Vec<Diagnostic> {
+    let mut errors: BTreeSet<(GoalId, GoalId)> = BTreeSet::new();
     // 0: unvisited, 1: on the current path, 2: finished
     let mut state: BTreeMap<GoalId, u8> = BTreeMap::new();
     for start in graph.goals.keys() {
@@ -130,7 +139,7 @@ fn cycle_errors(graph: &GoalGraph) -> Vec<String> {
                 stack.last_mut().unwrap().1 += 1;
                 let next = &parents[index];
                 if on_path.contains(next) {
-                    errors.insert(format!("{node}: refinement cycle detected through {next}"));
+                    errors.insert((node.clone(), next.clone()));
                 } else if state.get(next).copied().unwrap_or(0) == 0 {
                     state.insert(next.clone(), 1);
                     on_path.insert(next.clone());
@@ -143,7 +152,10 @@ fn cycle_errors(graph: &GoalGraph) -> Vec<String> {
             }
         }
     }
-    errors.into_iter().collect()
+    errors
+        .into_iter()
+        .map(|(goal, through)| Diagnostic::RefinementCycle { goal, through })
+        .collect()
 }
 
 #[cfg(test)]
@@ -164,7 +176,7 @@ mod tests {
             ),
         ]);
 
-        validate(&files).unwrap();
+        assert!(validate(&files).is_empty());
     }
 
     #[test]
@@ -174,7 +186,11 @@ mod tests {
             "version: 1\nstatement: s\nrefines:\n  - missing-goal\nresponsibility: software\n",
         )]);
 
-        let error = validate(&files).unwrap_err();
+        let error = validate(&files)
+            .iter()
+            .map(|diagnostic| diagnostic.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         assert!(
             error
@@ -191,7 +207,11 @@ mod tests {
             "version: 1\nstatement: s\nrefines:\n  - purpose\n",
         )]);
 
-        let error = validate(&files).unwrap_err();
+        let error = validate(&files)
+            .iter()
+            .map(|diagnostic| diagnostic.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         assert!(
             error
@@ -214,7 +234,11 @@ mod tests {
             ),
         ]);
 
-        let error = validate(&files).unwrap_err();
+        let error = validate(&files)
+            .iter()
+            .map(|diagnostic| diagnostic.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         assert!(
             error
@@ -231,7 +255,11 @@ mod tests {
             ("goal-b", "version: 1\nstatement: s\nrefines:\n  - goal-a\n"),
         ]);
 
-        let error = validate(&files).unwrap_err();
+        let error = validate(&files)
+            .iter()
+            .map(|diagnostic| diagnostic.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         assert!(error.to_string().contains("cycle"));
     }
@@ -244,7 +272,11 @@ mod tests {
             ("goal-c", "version: 1\nstatement: s\nrefines:\n  - goal-a\n"),
         ]);
 
-        let error = validate(&files).unwrap_err();
+        let error = validate(&files)
+            .iter()
+            .map(|diagnostic| diagnostic.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         assert!(error.to_string().contains("cycle"));
     }
@@ -270,7 +302,7 @@ mod tests {
             ),
         ]);
 
-        validate(&files).unwrap();
+        assert!(validate(&files).is_empty());
     }
 
     #[test]
@@ -280,7 +312,11 @@ mod tests {
             "version: 1\nstatement: s\nrefines:\n  - purpose\n  - purpose\nresponsibility: software\n",
         )]);
 
-        let error = validate(&files).unwrap_err();
+        let error = validate(&files)
+            .iter()
+            .map(|diagnostic| diagnostic.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         assert!(error.to_string().contains("duplicate refines target"));
     }
@@ -292,7 +328,11 @@ mod tests {
             "version: 1\nstatement: s\nrefines:\n  - purpose\nresponsibility: software\n",
         )]);
 
-        let error = validate(&files).unwrap_err();
+        let error = validate(&files)
+            .iter()
+            .map(|diagnostic| diagnostic.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         assert!(error.to_string().contains("lowercase"));
     }
@@ -314,6 +354,6 @@ mod tests {
             ),
         ]);
 
-        validate(&files).unwrap();
+        assert!(validate(&files).is_empty());
     }
 }

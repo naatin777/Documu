@@ -1,22 +1,20 @@
-use super::invalid_data_errors;
+use crate::diagnostic::Diagnostic;
 use crate::id::RequirementId;
 use crate::verify_scan::VerifyReference;
 use std::collections::BTreeSet;
-use std::io;
 
 pub(crate) fn validate_references(
     requirement_ids: &BTreeSet<RequirementId>,
     references: &[VerifyReference],
-) -> io::Result<()> {
-    let mut errors = Vec::new();
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
     for reference in references {
         if !requirement_ids.contains(&reference.requirement_id) {
-            errors.push(format!(
-                "{}:{}: verify reference targets unknown requirement: {}",
-                reference.path.display(),
-                reference.line,
-                reference.requirement_id
-            ));
+            diagnostics.push(Diagnostic::UnknownVerifyReference {
+                requirement: reference.requirement_id.clone(),
+                path: reference.path.clone(),
+                line: reference.line,
+            });
         }
     }
     let referenced: BTreeSet<&str> = references
@@ -25,8 +23,10 @@ pub(crate) fn validate_references(
         .collect();
     for id in requirement_ids {
         if !referenced.contains(id.as_str()) {
-            errors.push(format!("{id}: requirement has no verify reference"));
+            diagnostics.push(Diagnostic::MissingVerifyReference {
+                requirement: id.clone(),
+            });
         }
     }
-    invalid_data_errors("verify references are invalid", errors)
+    diagnostics
 }

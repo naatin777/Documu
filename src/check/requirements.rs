@@ -1,10 +1,10 @@
 use super::goals::GoalGraph;
-use super::{file_id, invalid_data_errors, parse_instance};
+use super::parse_instance;
+use crate::diagnostic::Diagnostic;
 use crate::id::{GoalId, RequirementId};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::io;
 use std::path::PathBuf;
 
 #[derive(Deserialize)]
@@ -12,58 +12,71 @@ struct Requirement {
     realizes: Vec<String>,
 }
 
-pub(crate) fn validate_files(instances: &[(PathBuf, Value)]) -> io::Result<()> {
-    let errors = instances
+pub(crate) fn validate_files(instances: &[(PathBuf, Value)]) -> Vec<Diagnostic> {
+    instances
         .iter()
         .filter_map(|(path, _)| {
-            if RequirementId::parse(&file_id(path)).is_some() {
+            if RequirementId::parse(&super::file_id(path)).is_some() {
                 None
             } else {
-                Some(format!(
-                    "{}: requirement filename must be lowercase letters, digits, and hyphens, such as unknown-goal-reference-is-error.yml",
-                    path.display()
-                ))
+                Some(Diagnostic::InvalidRequirementFilename { path: path.clone() })
             }
         })
-        .collect::<Vec<_>>();
-    invalid_data_errors("requirements are invalid", errors)
+        .collect()
 }
 
 pub(crate) fn validate_links(
     requirements: &[(PathBuf, Value)],
     graph: &GoalGraph,
-) -> io::Result<()> {
+) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
     for (path, instance) in requirements {
-        let id = file_id(path);
-        let requirement = parse_instance::<Requirement>(instance)?;
+        let Some(id) = RequirementId::parse(&super::file_id(path)) else {
+            continue;
+        };
+        let requirement = match parse_instance::<Requirement>(instance, path) {
+            Ok(requirement) => requirement,
+            Err(diagnostic) => {
+                errors.push(diagnostic);
+                continue;
+            }
+        };
         let mut seen = BTreeSet::new();
         for target in &requirement.realizes {
             if !seen.insert(target.clone()) {
-                errors.push(format!("{id}: duplicate realizes target: {target}"));
+                errors.push(Diagnostic::DuplicateRealizesTarget {
+                    requirement: id.clone(),
+                    target: target.clone(),
+                });
             }
             let Some(target_id) =
                 GoalId::parse(target).filter(|target| graph.goals.contains_key(target))
             else {
-                errors.push(format!("{id}: realizes unknown goal: {target}"));
+                errors.push(Diagnostic::RealizesUnknownGoal {
+                    requirement: id.clone(),
+                    target: target.clone(),
+                });
                 continue;
             };
             let goal = &graph.goals[&target_id];
             if !graph.is_terminal(&target_id) {
-                errors.push(format!(
-                    "{id}: realizes intermediate goal: {target} because it is already realized through its subgoals"
-                ));
+                errors.push(Diagnostic::RealizesIntermediateGoal {
+                    requirement: id.clone(),
+                    target: target.clone(),
+                });
                 continue;
             }
             match goal.responsibility.as_deref() {
                 Some("software") | None => {}
-                Some(actor) => errors.push(format!(
-                    "{id}: realizes goal responsible to {actor}, not software: {target}"
-                )),
+                Some(actor) => errors.push(Diagnostic::RealizesNonSoftwareGoal {
+                    requirement: id.clone(),
+                    target: target.clone(),
+                    responsibility: actor.to_string(),
+                }),
             }
         }
     }
-    invalid_data_errors("requirements are invalid", errors)
+    errors
 }
 
 #[cfg(test)]
@@ -78,7 +91,7 @@ mod tests {
         let goals = software_leaf_goals();
         let requirements = requirement_files(&[("a-requirement", VALID_REQUIREMENT)]);
 
-        validate_links(&requirements, &goal_graph(&goals)).unwrap();
+        assert!(validate_links(&requirements, &goal_graph(&goals)).is_empty());
     }
 
     #[test]
@@ -89,7 +102,11 @@ mod tests {
             &VALID_REQUIREMENT.replace("leaf-goal", "missing-goal"),
         )]);
 
-        let error = validate_links(&requirements, &goal_graph(&goals)).unwrap_err();
+        let error = validate_links(&requirements, &goal_graph(&goals))
+            .iter()
+            .map(|diagnostic| diagnostic.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         assert!(
             error
@@ -106,7 +123,11 @@ mod tests {
             &VALID_REQUIREMENT.replace("leaf-goal", "top-goal"),
         )]);
 
-        let error = validate_links(&requirements, &goal_graph(&goals)).unwrap_err();
+        let error = validate_links(&requirements, &goal_graph(&goals))
+            .iter()
+            .map(|diagnostic| diagnostic.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         assert!(
             error
@@ -123,7 +144,11 @@ mod tests {
             &VALID_REQUIREMENT.replace("leaf-goal", "human-goal"),
         )]);
 
-        let error = validate_links(&requirements, &goal_graph(&goals)).unwrap_err();
+        let error = validate_links(&requirements, &goal_graph(&goals))
+            .iter()
+            .map(|diagnostic| diagnostic.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         assert!(
             error
@@ -141,7 +166,11 @@ mod tests {
         );
         let requirements = requirement_files(&[("a-requirement", &duplicate)]);
 
-        let error = validate_links(&requirements, &goal_graph(&goals)).unwrap_err();
+        let error = validate_links(&requirements, &goal_graph(&goals))
+            .iter()
+            .map(|diagnostic| diagnostic.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         assert!(
             error
@@ -154,7 +183,11 @@ mod tests {
     fn requirement_invalid_filename_fails() {
         let requirements = requirement_files(&[("Invalid_Name", VALID_REQUIREMENT)]);
 
-        let error = validate_files(&requirements).unwrap_err();
+        let error = validate_files(&requirements)
+            .iter()
+            .map(|diagnostic| diagnostic.to_string())
+            .collect::<Vec<_>>()
+            .join("\n");
 
         assert!(error.to_string().contains("lowercase"));
     }
@@ -163,6 +196,6 @@ mod tests {
     fn requirement_valid_filenames_pass() {
         let requirements = requirement_files(&[("a-requirement", VALID_REQUIREMENT)]);
 
-        validate_files(&requirements).unwrap();
+        assert!(validate_files(&requirements).is_empty());
     }
 }
