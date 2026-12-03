@@ -1,24 +1,32 @@
 use crate::config::VerifyTarget;
 use crate::diagnostic::Diagnostic;
 use crate::error::Result;
-use crate::id::RequirementId;
+use ast_grep_core::Node;
+use ast_grep_core::source::Doc;
+use ast_grep_language::{LanguageExt, SupportLang};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
-use tree_sitter::{Language as Grammar, Node, Parser};
 
-const MARKER_PREFIX: &str = "documu: verify";
-
-enum Language {
+#[derive(Clone, Copy)]
+pub enum Language {
     Rust,
     Kotlin,
 }
 
 impl Language {
-    fn from_key(key: &str) -> Option<Self> {
+    pub fn from_key(key: &str) -> Option<Self> {
         match key {
             "rust" => Some(Self::Rust),
             "kotlin" => Some(Self::Kotlin),
+            _ => None,
+        }
+    }
+
+    pub fn from_path(path: &Path) -> Option<Self> {
+        match path.extension().and_then(|ext| ext.to_str()) {
+            Some("rs") => Some(Self::Rust),
+            Some("kt" | "kts") => Some(Self::Kotlin),
             _ => None,
         }
     }
@@ -30,18 +38,26 @@ impl Language {
         }
     }
 
-    fn grammar(&self) -> Grammar {
+    fn support_lang(&self) -> SupportLang {
         match self {
-            Self::Rust => tree_sitter_rust::LANGUAGE.into(),
-            Self::Kotlin => tree_sitter_kotlin_ng::LANGUAGE.into(),
+            Self::Rust => SupportLang::Rust,
+            Self::Kotlin => SupportLang::Kotlin,
+        }
+    }
+
+    fn function_kind(&self) -> &'static str {
+        match self {
+            Self::Rust => "function_item",
+            Self::Kotlin => "function_declaration",
         }
     }
 }
 
-pub struct VerifyReference {
-    pub requirement_id: RequirementId,
+pub struct FunctionDefinition {
+    pub name: String,
     pub path: PathBuf,
     pub line: usize,
+    pub is_test: bool,
 }
 
 pub fn scan_target_diagnostics(
@@ -73,11 +89,11 @@ pub fn has_scan_targets(verify: &BTreeMap<String, VerifyTarget>) -> bool {
         .any(|(key, target)| Language::from_key(key).is_some() && !target.dirs.is_empty())
 }
 
-pub fn scan_project(
+pub fn scan_project_tests(
     project_dir: &Path,
     verify: &BTreeMap<String, VerifyTarget>,
-) -> Result<Vec<VerifyReference>> {
-    let mut references = Vec::new();
+) -> Result<Vec<FunctionDefinition>> {
+    let mut tests = Vec::new();
     for (key, target) in verify {
         let Some(language) = Language::from_key(key) else {
             continue;
@@ -86,15 +102,50 @@ pub fn scan_project(
             let dir = project_dir.join(dir_name);
             if dir.is_dir() {
                 for path in source_files(&dir, &language)? {
-                    scan_file(&path, &language, &mut references);
+                    tests.extend(tests_in_file(&path).into_iter().map(|mut test| {
+                        test.path = normalize_path(&test.path);
+                        test
+                    }));
                 }
             }
         }
     }
-    references.sort_by(|a, b| {
-        (&a.path, a.line, &a.requirement_id).cmp(&(&b.path, b.line, &b.requirement_id))
-    });
-    Ok(references)
+    tests.sort_by(|a, b| (&a.path, a.line, &a.name).cmp(&(&b.path, b.line, &b.name)));
+    tests.dedup_by(|a, b| a.path == b.path && a.line == b.line && a.name == b.name);
+    Ok(tests)
+}
+
+pub fn tests_in_file(path: &Path) -> Vec<FunctionDefinition> {
+    functions_in_file(path)
+        .into_iter()
+        .filter(|function| function.is_test)
+        .collect()
+}
+
+pub fn functions_in_file(path: &Path) -> Vec<FunctionDefinition> {
+    let Some(language) = Language::from_path(path) else {
+        return Vec::new();
+    };
+    let Ok(source) = fs::read_to_string(path) else {
+        return Vec::new();
+    };
+    let grep = language.support_lang().ast_grep(source.as_str());
+    let mut functions = Vec::new();
+    for node in grep.root().dfs() {
+        if node.kind() != language.function_kind() {
+            continue;
+        }
+        let Some(name) = function_name(&node, language) else {
+            continue;
+        };
+        functions.push(FunctionDefinition {
+            name,
+            path: path.to_path_buf(),
+            line: node.start_pos().line() + 1,
+            is_test: is_test(&node, language),
+        });
+    }
+    functions
 }
 
 fn source_files(dir: &Path, language: &Language) -> Result<Vec<PathBuf>> {
@@ -119,115 +170,159 @@ fn collect_source_files(dir: &Path, language: &Language, paths: &mut Vec<PathBuf
     Ok(())
 }
 
-fn scan_file(path: &Path, language: &Language, references: &mut Vec<VerifyReference>) {
-    let Ok(source) = fs::read(path) else {
-        return;
-    };
-    let mut parser = Parser::new();
-    if parser.set_language(&language.grammar()).is_err() {
-        return;
-    }
-    let Some(tree) = parser.parse(&source, None) else {
-        return;
-    };
-    collect_comment_references(tree.root_node(), &source, path, references);
+fn function_name<D: Doc>(function: &Node<D>, language: Language) -> Option<String> {
+    let name = match language {
+        Language::Rust => function.field("name").map(|node| node.text()),
+        Language::Kotlin => function
+            .children()
+            .find(|child| child.kind() == "simple_identifier")
+            .map(|node| node.text()),
+    }?;
+    Some(name.trim_matches('`').to_string())
 }
 
-fn collect_comment_references(
-    node: Node,
-    source: &[u8],
-    path: &Path,
-    references: &mut Vec<VerifyReference>,
-) {
-    let is_comment = node.kind() == "line_comment" || node.kind() == "block_comment";
-    if is_comment && let Ok(text) = node.utf8_text(source) {
-        for id in extract_marker_ids(text) {
-            references.push(VerifyReference {
-                requirement_id: id,
-                path: path.to_path_buf(),
-                line: node.start_position().row + 1,
-            });
-        }
-    }
-    for child in node.children(&mut node.walk()) {
-        collect_comment_references(child, source, path, references);
+fn is_test<D: Doc>(function: &Node<D>, language: Language) -> bool {
+    match language {
+        Language::Rust => has_test_attribute(function),
+        Language::Kotlin => has_test_annotation(function),
     }
 }
 
-fn extract_marker_ids(comment_text: &str) -> Vec<RequirementId> {
-    let mut ids = Vec::new();
-    let mut rest = comment_text;
-    while let Some(index) = rest.find(MARKER_PREFIX) {
-        rest = &rest[index + MARKER_PREFIX.len()..];
-        let token_start = rest.len() - rest.trim_start().len();
-        let token: String = rest[token_start..]
-            .chars()
-            .take_while(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || *c == '-')
-            .collect();
-        if let Some(id) = RequirementId::parse(&token) {
-            ids.push(id);
+fn has_test_attribute<D: Doc>(function: &Node<D>) -> bool {
+    for sibling in function.prev_all() {
+        if sibling.kind() != "attribute_item" {
+            break;
+        }
+        let text = sibling.text();
+        let inner = text.trim_start_matches('#').trim_start_matches('[').trim();
+        let path_end = inner.find(['(', ' ', ']']).unwrap_or(inner.len());
+        let path = &inner[..path_end];
+        if path == "test" || path.ends_with("::test") || path == "rstest" {
+            return true;
         }
     }
-    ids
+    false
+}
+
+fn has_test_annotation<D: Doc>(function: &Node<D>) -> bool {
+    for child in function.children() {
+        if child.kind() != "modifiers" {
+            continue;
+        }
+        for modifier in child.children() {
+            if modifier.kind() == "annotation" {
+                let text = modifier.text();
+                let name = text
+                    .trim_start_matches('@')
+                    .split(|c: char| c == '(' || c.is_whitespace())
+                    .next()
+                    .unwrap_or("")
+                    .rsplit('.')
+                    .next()
+                    .unwrap_or("");
+                if name.ends_with("Test") {
+                    return true;
+                }
+            }
+        }
+    }
+    false
+}
+
+pub fn normalize_path(path: &Path) -> PathBuf {
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        match component {
+            std::path::Component::ParentDir
+                if normalized
+                    .components()
+                    .next_back()
+                    .is_some_and(|last| matches!(last, std::path::Component::Normal(_))) =>
+            {
+                normalized.pop();
+            }
+            _ => normalized.push(component),
+        }
+    }
+    normalized
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
-    fn ids_in(comment: &str) -> Vec<String> {
-        extract_marker_ids(comment)
+    fn tests_in_source(source: &str, file_name: &str) -> Vec<String> {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join(file_name);
+        fs::write(&path, source).unwrap();
+        tests_in_file(&path)
             .iter()
-            .map(|id| id.as_str().to_string())
+            .map(|test| test.name.clone())
             .collect()
     }
 
     #[test]
-    fn extracts_id_after_marker() {
+    fn rust_test_function_is_extracted() {
+        let tests = tests_in_source("#[test]\nfn my_test() {}\n", "a.rs");
+
+        assert_eq!(tests, vec!["my_test"]);
+    }
+
+    #[test]
+    fn rust_plain_function_is_not_extracted() {
+        let tests = tests_in_source("fn helper() {}\n", "a.rs");
+
+        assert!(tests.is_empty());
+    }
+
+    #[test]
+    fn rust_tokio_test_is_extracted() {
+        let tests = tests_in_source("#[tokio::test]\nasync fn my_test() {}\n", "a.rs");
+
+        assert_eq!(tests, vec!["my_test"]);
+    }
+
+    #[test]
+    fn rust_test_in_mod_is_extracted() {
+        let tests = tests_in_source("mod tests {\n#[test]\nfn nested() {}\n}\n", "a.rs");
+
+        assert_eq!(tests, vec!["nested"]);
+    }
+
+    #[test]
+    fn rust_should_panic_test_is_extracted() {
+        let tests = tests_in_source("#[test]\n#[should_panic]\nfn panics() {}\n", "a.rs");
+
+        assert_eq!(tests, vec!["panics"]);
+    }
+
+    #[test]
+    fn rust_rstest_is_extracted() {
+        let tests = tests_in_source("#[rstest]\nfn parameterized() {}\n", "a.rs");
+
+        assert_eq!(tests, vec!["parameterized"]);
+    }
+
+    #[test]
+    fn kotlin_test_function_is_extracted() {
+        let tests = tests_in_source("class T {\n@Test\nfun `does something`() {}\n}\n", "a.kt");
+
+        assert_eq!(tests, vec!["does something"]);
+    }
+
+    #[test]
+    fn kotlin_plain_function_is_not_extracted() {
+        let tests = tests_in_source("fun helper() {}\n", "a.kt");
+
+        assert!(tests.is_empty());
+    }
+
+    #[test]
+    fn dot_and_parent_segments_are_normalized() {
         assert_eq!(
-            ids_in("// documu: verify some-requirement"),
-            vec!["some-requirement"]
+            normalize_path(Path::new("/project/./tests/../tests/cli.rs")),
+            PathBuf::from("/project/tests/cli.rs")
         );
-    }
-
-    #[test]
-    fn ignores_text_before_marker() {
-        assert_eq!(
-            ids_in("// why: because. documu: verify some-requirement"),
-            vec!["some-requirement"]
-        );
-    }
-
-    #[test]
-    fn trailing_text_does_not_extend_id() {
-        assert_eq!(
-            ids_in("// documu: verify some-requirement, and more"),
-            vec!["some-requirement"]
-        );
-    }
-
-    #[test]
-    fn missing_id_yields_nothing() {
-        assert!(ids_in("// documu: verify").is_empty());
-        assert!(ids_in("// documu: verify ").is_empty());
-    }
-
-    #[test]
-    fn uppercase_id_is_not_extracted() {
-        assert!(ids_in("// documu: verify Some-Requirement").is_empty());
-    }
-
-    #[test]
-    fn multiple_markers_in_one_comment() {
-        assert_eq!(
-            ids_in("// documu: verify first-requirement documu: verify second-requirement"),
-            vec!["first-requirement", "second-requirement"]
-        );
-    }
-
-    #[test]
-    fn unrelated_comments_yield_nothing() {
-        assert!(ids_in("// just a comment").is_empty());
-        assert!(ids_in("// documu: implement some-requirement").is_empty());
     }
 }

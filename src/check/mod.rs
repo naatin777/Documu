@@ -8,9 +8,8 @@ use crate::config::load_config;
 use crate::diagnostic::Diagnostic;
 use crate::docs::{DOCUMENT_TYPES, DocumentLocation};
 use crate::error::Result;
-use crate::id::RequirementId;
 use serde_json::Value;
-use std::collections::{BTreeMap, BTreeSet};
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 pub fn run() -> Result<bool> {
@@ -103,15 +102,12 @@ fn validate_verify_scan(
         project_dir,
         verify_config,
     ));
-    if crate::verify_scan::has_scan_targets(verify_config)
-        && let Some(requirements) = clean_dirs.get(crate::docs::REQUIREMENTS_DIR_NAME)
-    {
-        let ids: BTreeSet<RequirementId> = requirements
-            .iter()
-            .filter_map(|(path, _)| RequirementId::parse(&file_id(path)))
-            .collect();
-        let references = crate::verify_scan::scan_project(project_dir, verify_config)?;
-        diagnostics.extend(verify::validate_references(&ids, &references));
+    if let Some(requirements) = clean_dirs.get(crate::docs::REQUIREMENTS_DIR_NAME) {
+        diagnostics.extend(verify::validate_verification_tests(
+            project_dir,
+            requirements,
+            verify_config,
+        )?);
     }
     Ok(())
 }

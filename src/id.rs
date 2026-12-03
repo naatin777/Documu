@@ -30,10 +30,6 @@ impl RequirementId {
     pub fn parse(value: &str) -> Option<Self> {
         is_valid_id(value).then(|| Self(value.to_string()))
     }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
 }
 
 impl fmt::Display for RequirementId {
@@ -55,7 +51,7 @@ mod tests {
         assert_eq!(
             RequirementId::parse("unknown-goal-reference-is-error")
                 .unwrap()
-                .as_str(),
+                .to_string(),
             "unknown-goal-reference-is-error"
         );
     }

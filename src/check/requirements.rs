@@ -8,8 +8,15 @@ use std::collections::BTreeSet;
 use std::path::PathBuf;
 
 #[derive(Deserialize)]
-struct Requirement {
+pub(crate) struct VerifiedBy {
+    pub file: String,
+    pub test: String,
+}
+
+#[derive(Deserialize)]
+pub(crate) struct Requirement {
     realizes: Vec<String>,
+    pub verified_by: Option<Vec<VerifiedBy>>,
 }
 
 pub(crate) fn validate_files(instances: &[(PathBuf, Value)]) -> Vec<Diagnostic> {
