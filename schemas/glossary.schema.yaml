@@ -59,8 +59,11 @@ properties:
         term:
           description: |
             The canonical form of the term.
-            - For terms corresponding to code, commands, or files, match the form of the corresponding entity exactly.
-            - Do not translate such terms; use the exact form used in the code or files.
+
+            Terms are the vocabulary of code as much as of docs: names in code are built from these terms, verbatim or converted to the language's case convention.
+            Write a term in the language of the project's code identifiers, so that this conversion never requires translation.
+
+            - For terms corresponding to existing code, commands, or files, match the form of the corresponding entity exactly. Do not translate such terms; use the exact form used in the code or files.
             - If a term has no corresponding entity, choose a form that is unique and searchable within the project.
           $ref: "#/$defs/nonBlankString"
         definition:
