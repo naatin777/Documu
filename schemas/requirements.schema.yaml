@@ -76,7 +76,6 @@ properties:
   verified_by:
     description: |
       The tests that verify this requirement.
-      - `file` is the path to the test file relative to the project root, and `test` is the name that identifies the test in that file. What counts as a test, and by what name a test is identified, follows the language of the file.
       - List every test that verifies this requirement. One requirement may be verified by many tests, and one test may verify many requirements.
       - `documu check` treats a requirement without any verification test as a violation, reports an entry whose file does not exist, whose test does not exist in the file, or whose test is not actually a test, and reports tests in the scanned directories that no requirement lists.
       - Write entries so that each pair identifies exactly one test. Do not write the same pair twice in one requirement.
@@ -93,7 +92,9 @@ properties:
           description: The path to the test file relative to the project root.
           $ref: "#/$defs/nonBlankString"
         test:
-          description: The name that identifies the test in the file, following the naming of the file's language.
+          description: |
+            The name that identifies the test in the file.
+            What counts as a test, and by what name a test is identified, follows the language of the file.
           $ref: "#/$defs/nonBlankString"
   non_goals:
     description: |
