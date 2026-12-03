@@ -72,15 +72,6 @@ pub enum Diagnostic {
         target: String,
         responsibility: String,
     },
-    // verify references
-    #[error("{}:{line}: verify reference targets unknown requirement: {requirement}", path.display())]
-    UnknownVerifyReference {
-        requirement: RequirementId,
-        path: PathBuf,
-        line: usize,
-    },
-    #[error("{requirement}: requirement has no verify reference")]
-    MissingVerifyReference { requirement: RequirementId },
     // verify scan configuration
     #[error("verify: unsupported language: {language}")]
     UnsupportedVerifyLanguage { language: String },
