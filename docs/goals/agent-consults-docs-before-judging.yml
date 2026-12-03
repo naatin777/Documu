@@ -1,5 +1,0 @@
-version: 1
-statement: AIエージェントがプロジェクトの前提や判断の根拠を、推測ではなくdocsを参照して答えている
-refines:
-  - ai-and-human-read-same-docs
-responsibility: ai-agent

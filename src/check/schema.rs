@@ -110,11 +110,7 @@ pub(crate) fn parse_yaml(content: &str) -> Result<Value, String> {
 mod tests {
     use super::*;
     use crate::check::glossary::validate_uniqueness;
-    use crate::check::test_helpers::VALID_REQUIREMENT;
-    use crate::docs::{
-        ADR_SCHEMA_YAML, GLOSSARY_SCHEMA_YAML, GOALS_SCHEMA_YAML, PURPOSE_SCHEMA_YAML,
-        REQUIREMENTS_SCHEMA_YAML,
-    };
+    use crate::docs::{ADR_SCHEMA_YAML, GLOSSARY_SCHEMA_YAML, PURPOSE_SCHEMA_YAML};
     use std::fs;
 
     const VALID_PURPOSE: &str = "version: 1\nsummary: sum\naudience: aud\nproblem:\n  failures:\n    - fail\n  root_cause: cause\n  existing_limits:\n    - approach: app\n      limitation: lim\ntarget:\n  change: ch\n  criteria:\n    - crit\nnon_goals:\n    - ng\n";
@@ -122,8 +118,6 @@ mod tests {
     const VALID_GLOSSARY: &str = "version: 1\nterms:\n  - term: Documu\n    definition: CLI tool\n";
 
     const VALID_ADR: &str = "version: 1\ntitle: YAML over Markdown\ncontext: need structure\ndecision: use YAML\nconsequences:\n  positive:\n    - validatable\n  negative:\n    - verbose\nalternatives:\n  - alternative: Markdown\n    reason: no schema\n";
-
-    const VALID_GOAL: &str = "version: 1\nstatement: Invalid references are detected\nrefines:\n  - purpose\nresponsibility: software\n";
 
     fn validate_purpose(content: &str) -> Result<(), String> {
         validate_content(content, PURPOSE_SCHEMA_YAML, None, Path::new("test.yml"))
@@ -146,23 +140,6 @@ mod tests {
         validate_content(content, ADR_SCHEMA_YAML, None, Path::new("test.yml"))
             .map(|_| ())
             .map_err(|diagnostics| join_diagnostics(&diagnostics))
-    }
-
-    fn validate_goal(content: &str) -> Result<(), String> {
-        validate_content(content, GOALS_SCHEMA_YAML, None, Path::new("test.yml"))
-            .map(|_| ())
-            .map_err(|diagnostics| join_diagnostics(&diagnostics))
-    }
-
-    fn validate_requirement(content: &str) -> Result<(), String> {
-        validate_content(
-            content,
-            REQUIREMENTS_SCHEMA_YAML,
-            None,
-            Path::new("test.yml"),
-        )
-        .map(|_| ())
-        .map_err(|diagnostics| join_diagnostics(&diagnostics))
     }
 
     fn join_diagnostics(diagnostics: &[Diagnostic]) -> String {
@@ -455,151 +432,5 @@ mod tests {
                 dir.path().join("2025-11-30-b.yml"),
             ]
         );
-    }
-
-    #[test]
-    fn valid_goal_passes() {
-        validate_goal(VALID_GOAL).unwrap();
-    }
-
-    #[test]
-    fn goal_without_refines_fails() {
-        let missing = "version: 1\nstatement: s\n";
-
-        assert!(validate_goal(missing).is_err());
-    }
-
-    #[test]
-    fn goal_with_empty_refines_fails() {
-        let empty = "version: 1\nstatement: s\nrefines: []\n";
-
-        assert!(validate_goal(empty).is_err());
-    }
-
-    #[test]
-    fn goal_without_statement_fails() {
-        let missing = "version: 1\nrefines:\n  - purpose\n";
-
-        assert!(validate_goal(missing).is_err());
-    }
-
-    #[test]
-    fn goal_with_unknown_field_fails() {
-        let unknown = VALID_GOAL.to_string() + "unknown: x\n";
-
-        assert!(validate_goal(&unknown).is_err());
-    }
-
-    #[test]
-    fn goal_non_goals_is_optional() {
-        validate_goal(VALID_GOAL).unwrap();
-
-        let with_non_goals = VALID_GOAL.to_string() + "non_goals:\n  - executing documents\n";
-        validate_goal(&with_non_goals).unwrap();
-    }
-
-    #[test]
-    fn goal_with_empty_non_goals_fails() {
-        let empty = VALID_GOAL.to_string() + "non_goals: []\n";
-
-        assert!(validate_goal(&empty).is_err());
-    }
-
-    #[test]
-    fn goal_with_blank_non_goal_fails() {
-        let blank = VALID_GOAL.to_string() + "non_goals:\n  - ' '\n";
-
-        assert!(validate_goal(&blank).is_err());
-    }
-
-    #[test]
-    fn valid_requirement_passes() {
-        validate_requirement(VALID_REQUIREMENT).unwrap();
-    }
-
-    #[test]
-    fn requirement_without_fit_criterion_fails() {
-        let missing = VALID_REQUIREMENT.replace(
-            "fit_criterion:\n  - given: a goal file references missing-goal\n    when: running documu check\n    then: the error output names missing-goal\n",
-            "",
-        );
-
-        let error = validate_requirement(&missing).unwrap_err();
-
-        assert!(error.to_string().contains("fit_criterion"));
-    }
-
-    #[test]
-    fn requirement_scenario_without_given_fails() {
-        let missing_given = VALID_REQUIREMENT.replace(
-            "  - given: a goal file references missing-goal\n    when:",
-            "  - when:",
-        );
-
-        assert!(validate_requirement(&missing_given).is_err());
-    }
-
-    #[test]
-    fn requirement_scenario_without_then_fails() {
-        let missing_then =
-            VALID_REQUIREMENT.replace("    then: the error output names missing-goal\n", "");
-
-        assert!(validate_requirement(&missing_then).is_err());
-    }
-
-    #[test]
-    fn requirement_scenario_without_when_passes() {
-        let no_when = VALID_REQUIREMENT.replace("    when: running documu check\n", "");
-
-        validate_requirement(&no_when).unwrap();
-    }
-
-    #[test]
-    fn requirement_scenario_with_unknown_field_fails() {
-        let unknown = VALID_REQUIREMENT.replace(
-            "    then: the error output names missing-goal\n",
-            "    then: the error output names missing-goal\n    unknown: x\n",
-        );
-
-        assert!(validate_requirement(&unknown).is_err());
-    }
-
-    #[test]
-    fn requirement_with_empty_fit_criterion_fails() {
-        let empty = VALID_REQUIREMENT.replace(
-            "fit_criterion:\n  - given: a goal file references missing-goal\n    when: running documu check\n    then: the error output names missing-goal\n",
-            "fit_criterion: []\n",
-        );
-
-        assert!(validate_requirement(&empty).is_err());
-    }
-
-    #[test]
-    fn requirement_without_realizes_fails() {
-        let missing = VALID_REQUIREMENT.replace("realizes:\n  - leaf-goal\n", "");
-
-        assert!(validate_requirement(&missing).is_err());
-    }
-
-    #[test]
-    fn requirement_with_empty_realizes_fails() {
-        let empty = VALID_REQUIREMENT.replace("realizes:\n  - leaf-goal\n", "realizes: []\n");
-
-        assert!(validate_requirement(&empty).is_err());
-    }
-
-    #[test]
-    fn requirement_with_unknown_field_fails() {
-        let unknown = VALID_REQUIREMENT.to_string() + "unknown: x\n";
-
-        assert!(validate_requirement(&unknown).is_err());
-    }
-
-    #[test]
-    fn requirement_without_statement_fails() {
-        let missing =
-            VALID_REQUIREMENT.replace("statement: Unknown references are reported as errors\n", "");
-
-        assert!(validate_requirement(&missing).is_err());
     }
 }

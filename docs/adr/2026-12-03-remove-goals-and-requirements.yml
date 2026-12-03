@@ -1,0 +1,24 @@
+version: 1
+title: goalsとrequirementsを文書種類から外し、docsはpurpose・glossary・ADRの3種類にする
+context: |
+  Documuではpurpose.yml、glossary.yml、ADRに加え、goalsとrequirements(fit_criterionおよびverified_byによるテスト検証を含む)を文書種類として実装・運用していた。
+  Documu自身への適用を進めた結果、requirementsは23ファイルに増え、エラー種別(Diagnostic型)・統合テスト(tests/)・requirementsの3か所にほぼ同じ振る舞いの一覧が並走する状態になった。
+  fit_criterionに書いた具体例はテストコードの中身と重複しており、意味的な一致は機械検証できないため、記述とテストのassertionの食い違いが実際に生じていた。
+  goalsでも、purposeの分解とは性質の異なる「既存ファイルを上書きしない」のような一般的な安全制約が、requirementを接続するためにpurpose直下のgoalとして混在していた。
+decision: Documuの文書種類からgoalsとrequirementsおよびdocumu.ymlのverifyによるテスト検証を削除し、docsで管理する文書種類をpurpose.yml・glossary.yml・ADRの3種類とする。
+consequences:
+  positive:
+    - 振る舞いの定義と具体例を型定義とテストコードに一本化でき、requirementsとの二重管理および記述の食い違いが起きなくなる
+    - docsに書く対象が「目的・非ゴール」「語彙と禁止語」「判断の経緯と却下理由」などコードから導けない知識だけに絞られ、維持負荷が下がる
+    - 安全制約を1対1のgoalとしてpurpose直下に追加する必要がなくなり、文書構造とdocumuの実装が簡潔になる
+  negative:
+    - goalからrequirementを経てテストへ至る静的なトレーサビリティと、未列挙テストの機械検出を失う
+    - コードやテストから独立した仕様記述を持たないため、テストごと誤った意図で実装された場合の検出は別の仕組み(表層抽出やブランチ・PRのガード等)で補う必要がある
+    - 仕様レベルの除外やあえて自由にしてよい余白を記載する専用の受け皿がrequirementsと一緒に消える
+alternatives:
+  - alternative: fit_criterionだけを削除し、requirementsとverified_byを残す
+    reason: fit_criterionの重複は消えるが、エラー種別やテストケース単位でrequirementsファイルとテストが1対1に並走する二重管理と、goalsに安全制約を繋ぐ構造がそのまま残るため
+  - alternative: requirementsだけを削除し、goalsを残す
+    reason: goalsを機械的にテストや実装へ接続する下流がなくなり、purpose.ymlと役割が近づいた状態で維持コストだけが残るため
+  - alternative: goalsとrequirementsを現行のまま維持して他プロジェクトで検証を続ける
+    reason: すでにDocumu自身という小規模なリポジトリの段階で三重管理とfit_criterionのズレが顕在化しており、そのまま他プロジェクトへ広げるより先に重複を削るほうが適切と判断したため

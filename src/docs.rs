@@ -3,21 +3,16 @@ use crate::error::{Error, Result};
 use serde_json::Value;
 use std::fs::{self, OpenOptions};
 use std::io;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 pub const GLOSSARY_FILE_NAME: &str = "glossary.yml";
 pub const PURPOSE_FILE_NAME: &str = "purpose.yml";
 pub const ADR_DIR_NAME: &str = "adr";
-pub const GOALS_DIR_NAME: &str = "goals";
-pub const REQUIREMENTS_DIR_NAME: &str = "requirements";
 pub const GLOSSARY_SCHEMA_YAML: &str = include_str!("../schemas/glossary.schema.yaml");
 pub const PURPOSE_SCHEMA_YAML: &str = include_str!("../schemas/purpose.schema.yaml");
 pub const ADR_SCHEMA_YAML: &str = include_str!("../schemas/adr.schema.yaml");
-pub const GOALS_SCHEMA_YAML: &str = include_str!("../schemas/goals.schema.yaml");
-pub const REQUIREMENTS_SCHEMA_YAML: &str = include_str!("../schemas/requirements.schema.yaml");
 
 pub type SemanticValidate = fn(&Value, &Path) -> Vec<Diagnostic>;
-pub type CollectionValidate = fn(&[(PathBuf, Value)]) -> Vec<Diagnostic>;
 
 #[derive(Clone, Copy)]
 pub enum DocumentLocation {
@@ -29,39 +24,23 @@ pub struct DocumentType {
     pub location: DocumentLocation,
     pub schema_yaml: &'static str,
     pub semantic_validate: Option<SemanticValidate>,
-    pub collection_validate: Option<CollectionValidate>,
 }
 
-pub const DOCUMENT_TYPES: [DocumentType; 5] = [
+pub const DOCUMENT_TYPES: [DocumentType; 3] = [
     DocumentType {
         location: DocumentLocation::File(GLOSSARY_FILE_NAME),
         schema_yaml: GLOSSARY_SCHEMA_YAML,
         semantic_validate: Some(crate::check::glossary::validate_uniqueness),
-        collection_validate: None,
     },
     DocumentType {
         location: DocumentLocation::File(PURPOSE_FILE_NAME),
         schema_yaml: PURPOSE_SCHEMA_YAML,
         semantic_validate: None,
-        collection_validate: None,
     },
     DocumentType {
         location: DocumentLocation::Dir(ADR_DIR_NAME),
         schema_yaml: ADR_SCHEMA_YAML,
         semantic_validate: None,
-        collection_validate: None,
-    },
-    DocumentType {
-        location: DocumentLocation::Dir(GOALS_DIR_NAME),
-        schema_yaml: GOALS_SCHEMA_YAML,
-        semantic_validate: None,
-        collection_validate: Some(crate::check::goals::validate),
-    },
-    DocumentType {
-        location: DocumentLocation::Dir(REQUIREMENTS_DIR_NAME),
-        schema_yaml: REQUIREMENTS_SCHEMA_YAML,
-        semantic_validate: None,
-        collection_validate: Some(crate::check::requirements::validate_files),
     },
 ];
 

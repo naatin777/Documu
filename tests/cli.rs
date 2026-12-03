@@ -51,31 +51,14 @@ fn check_exits_nonzero_when_a_document_is_invalid() {
 }
 
 #[test]
-fn unknown_goal_reference_is_reported_naming_the_id() {
-    let project = create_valid_project();
-    write_project_file(
-        project.path(),
-        "docs/goals/some-goal.yml",
-        "version: 1\nstatement: some goal\nrefines:\n  - missing-goal\nresponsibility: software\n",
-    );
-
-    documu()
-        .arg("check")
-        .current_dir(project.path())
-        .assert()
-        .failure()
-        .stderr(predicate::str::contains("missing-goal"));
-}
-
-#[test]
-fn schema_goals_stdout_matches_the_schema_file() {
+fn schema_purpose_stdout_matches_the_schema_file() {
     let expected = fs::read(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/schemas/goals.schema.yaml"
+        "/schemas/purpose.schema.yaml"
     ))
     .unwrap();
 
-    let assert = documu().args(["schema", "goals"]).assert().success();
+    let assert = documu().args(["schema", "purpose"]).assert().success();
     assert_eq!(assert.get_output().stdout, expected);
 }
 

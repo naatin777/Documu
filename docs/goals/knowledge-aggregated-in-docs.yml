@@ -1,7 +1,0 @@
-version: 1
-statement: プロジェクトの目的と判断の理由がdocsの構造化ファイルに記録されている
-refines:
-  - purpose
-  - ai-and-human-read-same-docs
-non_goals:
-  - コードを読めば分かる実装詳細までdocsに記録すること
