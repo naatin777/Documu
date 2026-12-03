@@ -6,3 +6,6 @@ fit_criterion:
   - given: "requirement `some-requirement` のverified_byに `file: tests/missing.rs` の項目があるが、そのファイルが存在しない"
     when: documu checkを実行する
     then: "標準エラー出力に `some-requirement` と `tests/missing.rs` が含まれる"
+verified_by:
+  - file: tests/verification_tests.rs
+    test: missing_file_is_reported

@@ -6,3 +6,6 @@ fit_criterion:
   - given: goalファイルが存在しないid `missing-goal` をrefinesに書いている
     when: documu checkを実行する
     then: 標準エラー出力に `missing-goal` が含まれる
+verified_by:
+  - file: tests/cli.rs
+    test: unknown_goal_reference_is_reported_naming_the_id

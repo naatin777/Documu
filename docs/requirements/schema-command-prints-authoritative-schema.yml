@@ -6,3 +6,6 @@ fit_criterion:
   - given: 文書種類goalsが登録されている
     when: documu schema goalsを実行する
     then: 標準出力がschemas/goals.schema.yamlの内容と一致する
+verified_by:
+  - file: tests/cli.rs
+    test: schema_goals_stdout_matches_the_schema_file

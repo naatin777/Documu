@@ -102,7 +102,6 @@ fn create_listed_project() -> TempDir {
     project
 }
 
-// documu: verify requirement-without-verification-test-is-error
 #[test]
 fn requirement_without_verified_by_is_reported() {
     let project = create_project("");
@@ -110,7 +109,6 @@ fn requirement_without_verified_by_is_reported() {
     assert_failure_with(&project, "requirement has no verification test");
 }
 
-// documu: verify verification-test-file-not-found-is-error
 #[test]
 fn missing_file_is_reported() {
     let project = create_project(LISTED);
@@ -118,7 +116,6 @@ fn missing_file_is_reported() {
     assert_failure_with(&project, "verification test file not found: tests/cli.rs");
 }
 
-// documu: verify verification-test-not-found-is-error
 #[test]
 fn missing_test_is_reported() {
     let project = create_project(LISTED);
@@ -134,7 +131,6 @@ fn missing_test_is_reported() {
     );
 }
 
-// documu: verify verification-test-not-found-is-error
 #[test]
 fn non_test_function_is_reported() {
     let project = create_project(LISTED);
@@ -150,7 +146,6 @@ fn non_test_function_is_reported() {
     );
 }
 
-// documu: verify verification-test-not-found-is-error
 #[test]
 fn duplicate_entry_is_reported() {
     let project = create_project(
@@ -173,7 +168,6 @@ fn duplicate_entry_is_reported() {
     );
 }
 
-// documu: verify verification-test-not-found-is-error
 #[test]
 fn listed_test_passes() {
     let project = create_listed_project();
@@ -185,7 +179,6 @@ fn listed_test_passes() {
         .success();
 }
 
-// documu: verify unlisted-test-is-error
 #[test]
 fn unlisted_test_is_reported() {
     let project = create_project(LISTED);
@@ -201,7 +194,6 @@ fn unlisted_test_is_reported() {
     );
 }
 
-// documu: verify unlisted-test-is-error
 #[test]
 fn test_listed_in_another_requirement_is_not_orphan() {
     let project = create_project(LISTED);
@@ -228,7 +220,6 @@ fn test_listed_in_another_requirement_is_not_orphan() {
         .success();
 }
 
-// documu: verify verification-test-not-found-is-error
 #[test]
 fn kotlin_test_with_backquoted_name_is_found() {
     let project = TempDir::new().unwrap();
@@ -263,7 +254,6 @@ fn kotlin_test_with_backquoted_name_is_found() {
         .success();
 }
 
-// documu: verify unsupported-verify-language-is-error
 #[test]
 fn unsupported_language_is_reported() {
     let project = create_listed_project();
@@ -276,7 +266,6 @@ fn unsupported_language_is_reported() {
     assert_failure_with(&project, "verify: unsupported language: cobol");
 }
 
-// documu: verify missing-verify-dir-is-error
 #[test]
 fn missing_scan_dir_is_reported() {
     let project = create_listed_project();
@@ -289,7 +278,6 @@ fn missing_scan_dir_is_reported() {
     assert_failure_with(&project, "verify: rust: dir does not exist: missing");
 }
 
-// documu: verify verify-check-is-skipped-without-scan-targets
 #[test]
 fn orphan_scan_is_skipped_without_scan_targets() {
     let project = create_project(LISTED);

@@ -9,3 +9,8 @@ fit_criterion:
   - given: 1件のdiagnosticを含む文書がある
     when: documu checkを実行する
     then: 終了コードが非ゼロである
+verified_by:
+  - file: tests/cli.rs
+    test: check_exits_zero_when_all_documents_are_valid
+  - file: tests/cli.rs
+    test: check_exits_nonzero_when_a_document_is_invalid

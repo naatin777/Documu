@@ -6,3 +6,6 @@ fit_criterion:
   - given: documu.ymlが既に存在するディレクトリで
     when: documu initを実行する
     then: "終了コードは非ゼロで、既存のdocumu.ymlの内容は変わらない"
+verified_by:
+  - file: tests/cli.rs
+    test: init_preserves_existing_files_when_they_exist

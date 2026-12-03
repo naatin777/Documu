@@ -9,3 +9,6 @@ fit_criterion:
 non_goals:
   - 以前のdocumuが同梱していて現在は同梱していないskillの削除
   - 利用者がSKILL.mdに加えた編集の保持
+verified_by:
+  - file: tests/skills.rs
+    test: skills_update_overwrites_bundled_skills

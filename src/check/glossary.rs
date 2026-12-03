@@ -99,7 +99,6 @@ mod tests {
     }
 
     #[test]
-    // documu: verify duplicate-glossary-term-is-error
     fn duplicate_term_names_fail() {
         let duplicate_terms = "version: 1\nterms:\n  - term: Documu\n    definition: one\n  - term: Documu\n    definition: two\n";
 

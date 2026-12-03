@@ -6,3 +6,6 @@ fit_criterion:
   - given: "`documu.yml` に `verify: {rust: {dirs: [src, missing-dir]}}` と書かれ、`missing-dir` ディレクトリが存在しない"
     when: documu checkを実行する
     then: "標準エラー出力に `missing-dir` が含まれる"
+verified_by:
+  - file: tests/verification_tests.rs
+    test: missing_scan_dir_is_reported

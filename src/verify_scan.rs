@@ -161,15 +161,16 @@ fn collect_tests(
         Language::Rust => node.kind() == "function_item",
         Language::Kotlin => node.kind() == "function_declaration",
     };
-    if is_function && let Some(name_node) = node.child_by_field_name("name") {
-        if let Ok(name) = name_node.utf8_text(source) {
-            tests.push(TestDefinition {
-                name: name.trim_matches('`').to_string(),
-                path: path.to_path_buf(),
-                line: node.start_position().row + 1,
-                is_test: is_test(node, source, *language),
-            });
-        }
+    if is_function
+        && let Some(name_node) = node.child_by_field_name("name")
+        && let Ok(name) = name_node.utf8_text(source)
+    {
+        tests.push(TestDefinition {
+            name: name.trim_matches('`').to_string(),
+            path: path.to_path_buf(),
+            line: node.start_position().row + 1,
+            is_test: is_test(node, source, *language),
+        });
     }
     for child in node.children(&mut node.walk()) {
         collect_tests(child, source, path, language, tests);
@@ -191,9 +192,7 @@ fn has_test_attribute(function: Node, source: &[u8]) -> bool {
         }
         if let Ok(text) = node.utf8_text(source) {
             let inner = text.trim_start_matches('#').trim_start_matches('[').trim();
-            let path_end = inner
-                .find(|c: char| c == '(' || c == ' ' || c == ']')
-                .unwrap_or(inner.len());
+            let path_end = inner.find(['(', ' ', ']']).unwrap_or(inner.len());
             let path = &inner[..path_end];
             if path == "test" || path.ends_with("::test") || path == "rstest" {
                 return true;

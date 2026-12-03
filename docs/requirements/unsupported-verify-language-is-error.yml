@@ -6,3 +6,6 @@ fit_criterion:
   - given: "`documu.yml` に `verify: {python: {dirs: [src]}}` と書かれている"
     when: documu checkを実行する
     then: "標準エラー出力に `python` が含まれる"
+verified_by:
+  - file: tests/verification_tests.rs
+    test: unsupported_language_is_reported
