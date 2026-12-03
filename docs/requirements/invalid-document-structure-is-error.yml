@@ -6,3 +6,6 @@ fit_criterion:
   - given: purpose.ymlにversionフィールドがない
     when: documu checkを実行する
     then: 標準エラー出力に `version` が含まれる
+verified_by:
+  - file: src/check/schema.rs
+    test: missing_required_purpose_field_fails

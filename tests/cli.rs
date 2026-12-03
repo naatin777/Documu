@@ -27,7 +27,6 @@ fn documu() -> Command {
     Command::cargo_bin("documu").unwrap()
 }
 
-// documu: verify diagnostics-exit-nonzero
 #[test]
 fn check_exits_zero_when_all_documents_are_valid() {
     let project = create_valid_project();
@@ -39,7 +38,6 @@ fn check_exits_zero_when_all_documents_are_valid() {
         .success();
 }
 
-// documu: verify diagnostics-exit-nonzero
 #[test]
 fn check_exits_nonzero_when_a_document_is_invalid() {
     let project = create_valid_project();
@@ -52,7 +50,6 @@ fn check_exits_nonzero_when_a_document_is_invalid() {
         .failure();
 }
 
-// documu: verify unknown-goal-reference-is-error
 #[test]
 fn unknown_goal_reference_is_reported_naming_the_id() {
     let project = create_valid_project();
@@ -70,7 +67,6 @@ fn unknown_goal_reference_is_reported_naming_the_id() {
         .stderr(predicate::str::contains("missing-goal"));
 }
 
-// documu: verify schema-command-prints-authoritative-schema
 #[test]
 fn schema_goals_stdout_matches_the_schema_file() {
     let expected = fs::read(concat!(
@@ -83,7 +79,6 @@ fn schema_goals_stdout_matches_the_schema_file() {
     assert_eq!(assert.get_output().stdout, expected);
 }
 
-// documu: verify empty-document-file-is-reported-as-empty
 #[test]
 fn empty_document_file_is_reported_as_empty() {
     let project = create_valid_project();
@@ -98,7 +93,6 @@ fn empty_document_file_is_reported_as_empty() {
         .stderr(predicate::str::contains("empty"));
 }
 
-// documu: verify init-does-not-overwrite-existing-files
 #[test]
 fn init_preserves_existing_files_when_they_exist() {
     let project = create_valid_project();

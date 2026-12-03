@@ -6,3 +6,6 @@ fit_criterion:
   - given: glossary.ymlにterm `goal` が2回書かれている
     when: documu checkを実行する
     then: 標準エラー出力に `goal` が含まれる
+verified_by:
+  - file: src/check/glossary.rs
+    test: duplicate_term_names_fail

@@ -9,3 +9,6 @@ fit_criterion:
   - given: "`documu.yml` に `verify: {rust: {dirs: []}}` と書かれ、requirement `some-requirement` のverified_byにテストが1件列挙され、`src/foo_test.rs` にそのテスト以外のテストがある"
     when: documu checkを実行する
     then: 列挙されないテストの違反は報告されない
+verified_by:
+  - file: tests/verification_tests.rs
+    test: orphan_scan_is_skipped_without_scan_targets

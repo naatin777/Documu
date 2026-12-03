@@ -41,7 +41,6 @@ fn bundled_skill_names() -> Vec<String> {
     names
 }
 
-// documu: verify skills-install-writes-bundled-skills
 #[test]
 fn skills_install_writes_bundled_skills() {
     let project = TempDir::new().unwrap();
@@ -60,7 +59,6 @@ fn skills_install_writes_bundled_skills() {
     }
 }
 
-// documu: verify skills-install-does-not-overwrite-existing-files
 #[test]
 fn skills_install_fails_when_a_skill_file_exists() {
     let project = TempDir::new().unwrap();
@@ -79,7 +77,6 @@ fn skills_install_fails_when_a_skill_file_exists() {
     assert!(!installed_skill(&project, "reviewing-documu-docs").exists());
 }
 
-// documu: verify skills-update-overwrites-bundled-skills
 #[test]
 fn skills_update_overwrites_bundled_skills() {
     let project = TempDir::new().unwrap();

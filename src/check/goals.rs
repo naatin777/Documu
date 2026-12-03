@@ -200,7 +200,6 @@ mod tests {
     }
 
     #[test]
-    // documu: verify terminal-goal-without-responsibility-is-error
     fn graph_terminal_goal_without_responsibility_fails() {
         let files = goal_files(&[(
             "a-goal",
@@ -221,7 +220,6 @@ mod tests {
     }
 
     #[test]
-    // documu: verify intermediate-goal-with-responsibility-is-error
     fn graph_intermediate_goal_with_responsibility_fails() {
         let files = goal_files(&[
             (
@@ -248,7 +246,6 @@ mod tests {
     }
 
     #[test]
-    // documu: verify refinement-cycle-is-error
     fn graph_cycle_fails() {
         let files = goal_files(&[
             ("goal-a", "version: 1\nstatement: s\nrefines:\n  - goal-b\n"),

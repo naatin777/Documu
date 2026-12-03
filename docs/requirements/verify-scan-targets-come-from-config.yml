@@ -15,3 +15,6 @@ fit_criterion:
 non_goals:
   - 対応言語(rust、kotlin)以外のテスト形式への対応
   - 言語ごとの拡張子を利用者が変更できること
+verified_by:
+  - file: tests/verification_tests.rs
+    test: unlisted_test_is_reported

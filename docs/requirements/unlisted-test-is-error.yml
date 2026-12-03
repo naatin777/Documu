@@ -6,3 +6,10 @@ fit_criterion:
   - given: "`documu.yml` に `verify: {rust: {dirs: [tests]}}` と書かれ、`tests/cli.rs` に `#[test]` のついた関数 `orphan_test` があり、どのrequirementのverified_byにも列挙されていない"
     when: documu checkを実行する
     then: "標準エラー出力に `orphan_test` が含まれる"
+verified_by:
+  - file: tests/verification_tests.rs
+    test: unlisted_test_is_reported
+  - file: tests/verification_tests.rs
+    test: test_listed_in_another_requirement_is_not_orphan
+  - file: tests/verification_tests.rs
+    test: dot_prefixed_file_entry_does_not_false_positive_orphan
