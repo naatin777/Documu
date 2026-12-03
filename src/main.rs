@@ -4,11 +4,14 @@ mod diagnostic;
 mod docs;
 mod error;
 mod init;
+mod outline;
 mod schema;
 mod skills;
 
 use clap::{Parser, Subcommand};
+use outline::OutlineScope;
 use schema::SchemaType;
+use std::path::PathBuf;
 use std::process::ExitCode;
 
 #[derive(Parser)]
@@ -40,6 +43,13 @@ enum Commands {
     Skills {
         #[command(subcommand)]
         action: SkillsCommand,
+    },
+    #[command(about = "Print the code outline (types, signatures, and tests)")]
+    Outline {
+        #[arg(help = "Files or directories to outline (defaults to current directory)")]
+        paths: Vec<PathBuf>,
+        #[arg(long, help = "Include private items")]
+        all: bool,
     },
 }
 
@@ -75,6 +85,15 @@ impl Commands {
                     SkillsCommand::Install => skills::run_install(),
                     SkillsCommand::Update => skills::run_update(),
                 }?;
+                Ok(ExitCode::SUCCESS)
+            }
+            Commands::Outline { paths, all } => {
+                let scope = if all {
+                    OutlineScope::All
+                } else {
+                    OutlineScope::PublicAndTests
+                };
+                outline::run(&paths, scope)?;
                 Ok(ExitCode::SUCCESS)
             }
         }
@@ -159,5 +178,18 @@ mod tests {
                 action: SkillsCommand::Update
             }
         ));
+    }
+
+    #[test]
+    fn parses_outline_command() {
+        let cli = Cli::try_parse_from(["documu", "outline", "--all", "src"]).unwrap();
+
+        match cli.command {
+            Commands::Outline { paths, all } => {
+                assert!(all);
+                assert_eq!(paths, vec![PathBuf::from("src")]);
+            }
+            _ => unreachable!(),
+        }
     }
 }

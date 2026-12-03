@@ -91,3 +91,32 @@ fn init_preserves_existing_files_when_they_exist() {
     let after = fs::read_to_string(&config_path).unwrap();
     assert_eq!(before, after);
 }
+
+#[test]
+fn outline_prints_public_signatures_and_tests() {
+    let project = TempDir::new().unwrap();
+    write_project_file(
+        project.path(),
+        "src/lib.rs",
+        "pub fn greet(name: &str) -> String { name.into() }\nfn secret() {}\n#[test]\nfn greets() {}\n",
+    );
+
+    documu()
+        .arg("outline")
+        .current_dir(project.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("// src/lib.rs"))
+        .stdout(predicate::str::contains(
+            "pub fn greet(name: &str) -> String",
+        ))
+        .stdout(predicate::str::contains("#[test] fn greets()"))
+        .stdout(predicate::str::contains("fn secret()").not());
+
+    documu()
+        .args(["outline", "--all"])
+        .current_dir(project.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("fn secret()"));
+}
