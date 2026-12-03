@@ -8,7 +8,7 @@ repository = "https://github.com/naatin777/Documu"
 
 [dependencies]
 ast-grep-core = "=0.51.3"
-ast-grep-language = { version = "=0.51.3", default-features = false, features = ["tree-sitter-go", "tree-sitter-kotlin", "tree-sitter-python", "tree-sitter-rust", "tree-sitter-typescript"] }
+ast-grep-language = { version = "=0.51.3", default-features = false, features = ["tree-sitter-go", "tree-sitter-kotlin", "tree-sitter-python", "tree-sitter-rust", "tree-sitter-swift", "tree-sitter-typescript"] }
 clap = { version = "=4.6.9", features = ["derive"] }
 ignore = "=0.4.35"
 jsonschema = { version = "=0.63.2", default-features = false }

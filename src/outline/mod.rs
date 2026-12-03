@@ -4,6 +4,7 @@ mod go;
 mod kotlin;
 mod python;
 mod rust;
+mod swift;
 mod typescript;
 
 use crate::error::Result;
@@ -59,6 +60,7 @@ pub(super) enum SourceLanguage {
     Kotlin,
     Python,
     Rust,
+    Swift,
     TypeScript,
     Tsx,
 }
@@ -70,6 +72,7 @@ impl SourceLanguage {
             Some("kt" | "kts") => Some(Self::Kotlin),
             Some("py" | "pyi") => Some(Self::Python),
             Some("rs") => Some(Self::Rust),
+            Some("swift") => Some(Self::Swift),
             Some("ts" | "mts" | "cts") => Some(Self::TypeScript),
             Some("tsx") => Some(Self::Tsx),
             _ => None,
@@ -82,6 +85,7 @@ impl SourceLanguage {
             Self::Kotlin => kotlin::extract(source, scope),
             Self::Python => python::extract(source, scope),
             Self::Rust => rust::extract(source, scope),
+            Self::Swift => swift::extract(source, scope),
             Self::TypeScript => typescript::extract(source, scope, TypeScriptDialect::TypeScript),
             Self::Tsx => typescript::extract(source, scope, TypeScriptDialect::Tsx),
         }
@@ -172,6 +176,11 @@ mod tests {
             "fun greet(name: String): String = name\n",
         )
         .unwrap();
+        fs::write(
+            src.join("greet.swift"),
+            "public func greet(name: String) -> String { name }\n",
+        )
+        .unwrap();
         fs::write(target.join("gen.rs"), "pub fn ignored() {}\n").unwrap();
 
         let outlines = collect(
@@ -181,7 +190,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(outlines.len(), 5);
+        assert_eq!(outlines.len(), 6);
         assert_eq!(outlines[0].path, PathBuf::from("src/app.ts"));
         assert_eq!(
             outlines[0].declarations,
@@ -204,9 +213,16 @@ mod tests {
             outlines[3].declarations,
             vec![Declaration::single("def greet(name: str) -> str")]
         );
-        assert_eq!(outlines[4].path, PathBuf::from("src/lib.rs"));
+        assert_eq!(outlines[4].path, PathBuf::from("src/greet.swift"));
         assert_eq!(
             outlines[4].declarations,
+            vec![Declaration::single(
+                "public func greet(name: String) -> String"
+            )]
+        );
+        assert_eq!(outlines[5].path, PathBuf::from("src/lib.rs"));
+        assert_eq!(
+            outlines[5].declarations,
             vec![Declaration::single("pub fn greet(name: &str) -> String")]
         );
     }
