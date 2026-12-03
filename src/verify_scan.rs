@@ -1,4 +1,5 @@
 use crate::config::VerifyTarget;
+use crate::diagnostic::Diagnostic;
 use crate::error::Result;
 use crate::id::RequirementId;
 use std::collections::BTreeMap;
@@ -43,27 +44,27 @@ pub struct VerifyReference {
     pub line: usize,
 }
 
-pub fn scan_target_violations(
+pub fn scan_target_diagnostics(
     project_dir: &Path,
     verify: &BTreeMap<String, VerifyTarget>,
-) -> Vec<crate::violation::Violation> {
-    let mut violations = Vec::new();
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
     for (key, target) in verify {
         if Language::from_key(key).is_none() {
-            violations.push(crate::violation::Violation::UnsupportedVerifyLanguage {
+            diagnostics.push(Diagnostic::UnsupportedVerifyLanguage {
                 language: key.clone(),
             });
         }
         for dir in &target.dirs {
             if !project_dir.join(dir).is_dir() {
-                violations.push(crate::violation::Violation::VerifyDirNotFound {
+                diagnostics.push(Diagnostic::VerifyDirNotFound {
                     language: key.clone(),
                     dir: dir.clone(),
                 });
             }
         }
     }
-    violations
+    diagnostics
 }
 
 pub fn has_scan_targets(verify: &BTreeMap<String, VerifyTarget>) -> bool {

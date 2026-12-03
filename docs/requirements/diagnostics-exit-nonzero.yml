@@ -1,11 +1,11 @@
 version: 1
-statement: documu checkの終了コードは、すべての文書がvalidなら0、1件でも違反があれば非ゼロである
+statement: documu checkの終了コードは、すべての文書がvalidなら0、1件でもdiagnosticがあれば非ゼロである
 realizes:
   - docs-are-machine-validated
 fit_criterion:
   - given: すべての文書がvalidである
     when: documu checkを実行する
     then: 終了コードが0である
-  - given: 1件の違反を含む文書がある
+  - given: 1件のdiagnosticを含む文書がある
     when: documu checkを実行する
     then: 終了コードが非ゼロである

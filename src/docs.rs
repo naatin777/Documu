@@ -1,5 +1,5 @@
+use crate::diagnostic::Diagnostic;
 use crate::error::{Error, Result};
-use crate::violation::Violation;
 use serde_json::Value;
 use std::fs::{self, OpenOptions};
 use std::io;
@@ -16,8 +16,8 @@ pub const ADR_SCHEMA_YAML: &str = include_str!("../schemas/adr.schema.yaml");
 pub const GOALS_SCHEMA_YAML: &str = include_str!("../schemas/goals.schema.yaml");
 pub const REQUIREMENTS_SCHEMA_YAML: &str = include_str!("../schemas/requirements.schema.yaml");
 
-pub type SemanticValidate = fn(&Value, &Path) -> Vec<Violation>;
-pub type CollectionValidate = fn(&[(PathBuf, Value)]) -> Vec<Violation>;
+pub type SemanticValidate = fn(&Value, &Path) -> Vec<Diagnostic>;
+pub type CollectionValidate = fn(&[(PathBuf, Value)]) -> Vec<Diagnostic>;
 
 #[derive(Clone, Copy)]
 pub enum DocumentLocation {

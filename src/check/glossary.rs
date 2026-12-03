@@ -1,18 +1,18 @@
-use crate::violation::Violation;
+use crate::diagnostic::Diagnostic;
 use jsonschema::paths::Location;
 use serde_json::Value;
 use std::collections::BTreeMap;
 use std::path::Path;
 
-pub(crate) fn validate_uniqueness(instance: &Value, path: &Path) -> Vec<Violation> {
+pub(crate) fn validate_uniqueness(instance: &Value, path: &Path) -> Vec<Diagnostic> {
     let Some(terms) = instance.get("terms").and_then(Value::as_array) else {
         return Vec::new();
     };
     let terms_location = Location::new().join("terms");
-    let mut violations = duplicate_term_violations(terms, &terms_location, false, path);
+    let mut diagnostics = duplicate_term_diagnostics(terms, &terms_location, false, path);
     for (index, entry) in terms.iter().enumerate() {
         if let Some(avoid_terms) = entry.get("avoid_terms").and_then(Value::as_array) {
-            violations.extend(duplicate_term_violations(
+            diagnostics.extend(duplicate_term_diagnostics(
                 avoid_terms,
                 &terms_location.join(index).join("avoid_terms"),
                 true,
@@ -20,15 +20,15 @@ pub(crate) fn validate_uniqueness(instance: &Value, path: &Path) -> Vec<Violatio
             ));
         }
     }
-    violations
+    diagnostics
 }
 
-fn duplicate_term_violations(
+fn duplicate_term_diagnostics(
     entries: &[Value],
     location: &Location,
     avoid_term: bool,
     path: &Path,
-) -> Vec<Violation> {
+) -> Vec<Diagnostic> {
     let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
     entries
         .iter()
@@ -40,14 +40,14 @@ fn duplicate_term_violations(
                 let location = term_location.to_string();
                 let first_location = first_location.to_string();
                 Some(if avoid_term {
-                    Violation::DuplicateAvoidTerm {
+                    Diagnostic::DuplicateAvoidTerm {
                         path: path.to_path_buf(),
                         term: term.to_string(),
                         location,
                         first_location,
                     }
                 } else {
-                    Violation::DuplicateTermName {
+                    Diagnostic::DuplicateTermName {
                         path: path.to_path_buf(),
                         term: term.to_string(),
                         location,
@@ -76,10 +76,10 @@ mod tests {
             std::path::Path::new("test.yml"),
         )
         .map(|_| ())
-        .map_err(|violations| {
-            violations
+        .map_err(|diagnostics| {
+            diagnostics
                 .iter()
-                .map(|violation| violation.to_string())
+                .map(|diagnostic| diagnostic.to_string())
                 .collect::<Vec<_>>()
                 .join("\n")
         })

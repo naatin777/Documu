@@ -33,6 +33,8 @@ terms:
     avoid_terms:
       - term: validate
         reason: schema検証だけでなく整合チェック全体を含むため、サブコマンド名としては使わない
+  - term: diagnostic
+    definition: checkがdocsの中に検出し、利用者に報告する問題。documu自身の失敗とは区別され、利用者がdocsを修正して解消する。コードでは `Diagnostic` 型に対応する。
   - term: init
     definition: documuをプロジェクトに導入するdocumuのサブコマンド。documu.ymlとdocsの各文書種類を作成する。
   - term: skills

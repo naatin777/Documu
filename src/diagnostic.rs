@@ -2,7 +2,7 @@ use crate::id::{GoalId, RequirementId};
 use std::path::PathBuf;
 
 #[derive(thiserror::Error, Debug)]
-pub enum Violation {
+pub enum Diagnostic {
     // document file structure
     #[error("{}: not found", path.display())]
     DocumentNotFound { path: PathBuf },

@@ -1,5 +1,6 @@
 mod check;
 mod config;
+mod diagnostic;
 mod docs;
 mod error;
 mod id;
@@ -7,7 +8,6 @@ mod init;
 mod schema;
 mod skills;
 mod verify_scan;
-mod violation;
 
 use clap::{Parser, Subcommand};
 use schema::SchemaType;

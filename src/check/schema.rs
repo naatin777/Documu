@@ -1,5 +1,5 @@
+use crate::diagnostic::Diagnostic;
 use crate::docs::{DocumentType, SemanticValidate};
-use crate::violation::Violation;
 use serde_json::Value;
 use std::fs;
 use std::io;
@@ -16,21 +16,24 @@ pub(crate) fn yaml_files(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-pub(crate) fn validate_file(path: &Path, document: &DocumentType) -> Result<Value, Vec<Violation>> {
+pub(crate) fn validate_file(
+    path: &Path,
+    document: &DocumentType,
+) -> Result<Value, Vec<Diagnostic>> {
     let content = fs::read_to_string(path).map_err(|error| {
         vec![if error.kind() == io::ErrorKind::NotFound {
-            Violation::DocumentNotFound {
+            Diagnostic::DocumentNotFound {
                 path: path.to_path_buf(),
             }
         } else {
-            Violation::DocumentUnreadable {
+            Diagnostic::DocumentUnreadable {
                 path: path.to_path_buf(),
                 message: error.to_string(),
             }
         }]
     })?;
     if content.trim().is_empty() {
-        return Err(vec![Violation::DocumentEmpty {
+        return Err(vec![Diagnostic::DocumentEmpty {
             path: path.to_path_buf(),
         }]);
     }
@@ -47,13 +50,13 @@ pub(crate) fn validate_content(
     schema_yaml: &str,
     semantic_validate: Option<SemanticValidate>,
     path: &Path,
-) -> Result<Value, Vec<Violation>> {
+) -> Result<Value, Vec<Diagnostic>> {
     let instance =
-        validate_document(content, schema_yaml, path).map_err(|violation| vec![violation])?;
+        validate_document(content, schema_yaml, path).map_err(|diagnostic| vec![diagnostic])?;
     if let Some(validate) = semantic_validate {
-        let violations = validate(&instance, path);
-        if !violations.is_empty() {
-            return Err(violations);
+        let diagnostics = validate(&instance, path);
+        if !diagnostics.is_empty() {
+            return Err(diagnostics);
         }
     }
     Ok(instance)
@@ -63,8 +66,8 @@ pub(crate) fn validate_document(
     content: &str,
     schema_yaml: &str,
     path: &Path,
-) -> Result<Value, Violation> {
-    let instance: Value = parse_yaml(content).map_err(|message| Violation::InvalidYaml {
+) -> Result<Value, Diagnostic> {
+    let instance: Value = parse_yaml(content).map_err(|message| Diagnostic::InvalidYaml {
         path: path.to_path_buf(),
         message,
     })?;
@@ -85,7 +88,7 @@ pub(crate) fn validate_document(
     if errors.is_empty() {
         Ok(instance)
     } else {
-        Err(Violation::SchemaMismatch {
+        Err(Diagnostic::SchemaMismatch {
             path: path.to_path_buf(),
             errors,
         })
@@ -125,7 +128,7 @@ mod tests {
     fn validate_purpose(content: &str) -> Result<(), String> {
         validate_content(content, PURPOSE_SCHEMA_YAML, None, Path::new("test.yml"))
             .map(|_| ())
-            .map_err(|violations| join_violations(&violations))
+            .map_err(|diagnostics| join_diagnostics(&diagnostics))
     }
 
     fn validate_glossary(content: &str) -> Result<(), String> {
@@ -136,19 +139,19 @@ mod tests {
             Path::new("test.yml"),
         )
         .map(|_| ())
-        .map_err(|violations| join_violations(&violations))
+        .map_err(|diagnostics| join_diagnostics(&diagnostics))
     }
 
     fn validate_adr(content: &str) -> Result<(), String> {
         validate_content(content, ADR_SCHEMA_YAML, None, Path::new("test.yml"))
             .map(|_| ())
-            .map_err(|violations| join_violations(&violations))
+            .map_err(|diagnostics| join_diagnostics(&diagnostics))
     }
 
     fn validate_goal(content: &str) -> Result<(), String> {
         validate_content(content, GOALS_SCHEMA_YAML, None, Path::new("test.yml"))
             .map(|_| ())
-            .map_err(|violations| join_violations(&violations))
+            .map_err(|diagnostics| join_diagnostics(&diagnostics))
     }
 
     fn validate_requirement(content: &str) -> Result<(), String> {
@@ -159,13 +162,13 @@ mod tests {
             Path::new("test.yml"),
         )
         .map(|_| ())
-        .map_err(|violations| join_violations(&violations))
+        .map_err(|diagnostics| join_diagnostics(&diagnostics))
     }
 
-    fn join_violations(violations: &[Violation]) -> String {
-        violations
+    fn join_diagnostics(diagnostics: &[Diagnostic]) -> String {
+        diagnostics
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n")
     }

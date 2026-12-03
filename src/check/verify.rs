@@ -1,16 +1,16 @@
+use crate::diagnostic::Diagnostic;
 use crate::id::RequirementId;
 use crate::verify_scan::VerifyReference;
-use crate::violation::Violation;
 use std::collections::BTreeSet;
 
 pub(crate) fn validate_references(
     requirement_ids: &BTreeSet<RequirementId>,
     references: &[VerifyReference],
-) -> Vec<Violation> {
-    let mut violations = Vec::new();
+) -> Vec<Diagnostic> {
+    let mut diagnostics = Vec::new();
     for reference in references {
         if !requirement_ids.contains(&reference.requirement_id) {
-            violations.push(Violation::UnknownVerifyReference {
+            diagnostics.push(Diagnostic::UnknownVerifyReference {
                 requirement: reference.requirement_id.clone(),
                 path: reference.path.clone(),
                 line: reference.line,
@@ -23,10 +23,10 @@ pub(crate) fn validate_references(
         .collect();
     for id in requirement_ids {
         if !referenced.contains(id.as_str()) {
-            violations.push(Violation::MissingVerifyReference {
+            diagnostics.push(Diagnostic::MissingVerifyReference {
                 requirement: id.clone(),
             });
         }
     }
-    violations
+    diagnostics
 }

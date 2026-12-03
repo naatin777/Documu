@@ -1,6 +1,6 @@
 use super::{file_id, parse_instance};
+use crate::diagnostic::Diagnostic;
 use crate::id::GoalId;
-use crate::violation::Violation;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
@@ -33,7 +33,7 @@ pub(crate) struct GoalGraph {
 }
 
 impl GoalGraph {
-    pub(crate) fn build(instances: &[(PathBuf, Value)]) -> Result<Self, Violation> {
+    pub(crate) fn build(instances: &[(PathBuf, Value)]) -> Result<Self, Diagnostic> {
         let mut goals = BTreeMap::new();
         for (path, instance) in instances {
             let goal = parse_instance::<Goal>(instance, path)?;
@@ -57,17 +57,17 @@ impl GoalGraph {
     }
 }
 
-pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> Vec<Violation> {
+pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
     for (path, _) in instances {
         if GoalId::parse(&file_id(path)).is_none() {
-            errors.push(Violation::InvalidGoalFilename { path: path.clone() });
+            errors.push(Diagnostic::InvalidGoalFilename { path: path.clone() });
         }
     }
     let graph = match GoalGraph::build(instances) {
         Ok(graph) => graph,
-        Err(violation) => {
-            errors.push(violation);
+        Err(diagnostic) => {
+            errors.push(diagnostic);
             return errors;
         }
     };
@@ -75,7 +75,7 @@ pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> Vec<Violation> {
         let mut seen = BTreeSet::new();
         for target in &goal.refines {
             if !seen.insert(target.clone()) {
-                errors.push(Violation::DuplicateRefinesTarget {
+                errors.push(Diagnostic::DuplicateRefinesTarget {
                     goal: id.clone(),
                     target: target.clone(),
                 });
@@ -86,7 +86,7 @@ pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> Vec<Violation> {
                 None => false,
             };
             if !known {
-                errors.push(Violation::RefinesUnknownGoal {
+                errors.push(Diagnostic::RefinesUnknownGoal {
                     goal: id.clone(),
                     target: target.clone(),
                 });
@@ -97,10 +97,10 @@ pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> Vec<Violation> {
     for (id, goal) in &graph.goals {
         match (graph.is_terminal(id), &goal.responsibility) {
             (false, Some(_)) => {
-                errors.push(Violation::IntermediateGoalWithResponsibility { goal: id.clone() })
+                errors.push(Diagnostic::IntermediateGoalWithResponsibility { goal: id.clone() })
             }
             (true, None) => {
-                errors.push(Violation::TerminalGoalWithoutResponsibility { goal: id.clone() })
+                errors.push(Diagnostic::TerminalGoalWithoutResponsibility { goal: id.clone() })
             }
             _ => {}
         }
@@ -108,7 +108,7 @@ pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> Vec<Violation> {
     errors
 }
 
-fn cycle_errors(graph: &GoalGraph) -> Vec<Violation> {
+fn cycle_errors(graph: &GoalGraph) -> Vec<Diagnostic> {
     let mut errors: BTreeSet<(GoalId, GoalId)> = BTreeSet::new();
     // 0: unvisited, 1: on the current path, 2: finished
     let mut state: BTreeMap<GoalId, u8> = BTreeMap::new();
@@ -154,7 +154,7 @@ fn cycle_errors(graph: &GoalGraph) -> Vec<Violation> {
     }
     errors
         .into_iter()
-        .map(|(goal, through)| Violation::RefinementCycle { goal, through })
+        .map(|(goal, through)| Diagnostic::RefinementCycle { goal, through })
         .collect()
 }
 
@@ -188,7 +188,7 @@ mod tests {
 
         let error = validate(&files)
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -209,7 +209,7 @@ mod tests {
 
         let error = validate(&files)
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -236,7 +236,7 @@ mod tests {
 
         let error = validate(&files)
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -257,7 +257,7 @@ mod tests {
 
         let error = validate(&files)
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -274,7 +274,7 @@ mod tests {
 
         let error = validate(&files)
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -314,7 +314,7 @@ mod tests {
 
         let error = validate(&files)
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -330,7 +330,7 @@ mod tests {
 
         let error = validate(&files)
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 

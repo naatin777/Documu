@@ -1,7 +1,7 @@
 use super::goals::GoalGraph;
 use super::parse_instance;
+use crate::diagnostic::Diagnostic;
 use crate::id::{GoalId, RequirementId};
-use crate::violation::Violation;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeSet;
@@ -12,14 +12,14 @@ struct Requirement {
     realizes: Vec<String>,
 }
 
-pub(crate) fn validate_files(instances: &[(PathBuf, Value)]) -> Vec<Violation> {
+pub(crate) fn validate_files(instances: &[(PathBuf, Value)]) -> Vec<Diagnostic> {
     instances
         .iter()
         .filter_map(|(path, _)| {
             if RequirementId::parse(&super::file_id(path)).is_some() {
                 None
             } else {
-                Some(Violation::InvalidRequirementFilename { path: path.clone() })
+                Some(Diagnostic::InvalidRequirementFilename { path: path.clone() })
             }
         })
         .collect()
@@ -28,7 +28,7 @@ pub(crate) fn validate_files(instances: &[(PathBuf, Value)]) -> Vec<Violation> {
 pub(crate) fn validate_links(
     requirements: &[(PathBuf, Value)],
     graph: &GoalGraph,
-) -> Vec<Violation> {
+) -> Vec<Diagnostic> {
     let mut errors = Vec::new();
     for (path, instance) in requirements {
         let Some(id) = RequirementId::parse(&super::file_id(path)) else {
@@ -36,15 +36,15 @@ pub(crate) fn validate_links(
         };
         let requirement = match parse_instance::<Requirement>(instance, path) {
             Ok(requirement) => requirement,
-            Err(violation) => {
-                errors.push(violation);
+            Err(diagnostic) => {
+                errors.push(diagnostic);
                 continue;
             }
         };
         let mut seen = BTreeSet::new();
         for target in &requirement.realizes {
             if !seen.insert(target.clone()) {
-                errors.push(Violation::DuplicateRealizesTarget {
+                errors.push(Diagnostic::DuplicateRealizesTarget {
                     requirement: id.clone(),
                     target: target.clone(),
                 });
@@ -52,7 +52,7 @@ pub(crate) fn validate_links(
             let Some(target_id) =
                 GoalId::parse(target).filter(|target| graph.goals.contains_key(target))
             else {
-                errors.push(Violation::RealizesUnknownGoal {
+                errors.push(Diagnostic::RealizesUnknownGoal {
                     requirement: id.clone(),
                     target: target.clone(),
                 });
@@ -60,7 +60,7 @@ pub(crate) fn validate_links(
             };
             let goal = &graph.goals[&target_id];
             if !graph.is_terminal(&target_id) {
-                errors.push(Violation::RealizesIntermediateGoal {
+                errors.push(Diagnostic::RealizesIntermediateGoal {
                     requirement: id.clone(),
                     target: target.clone(),
                 });
@@ -68,7 +68,7 @@ pub(crate) fn validate_links(
             }
             match goal.responsibility.as_deref() {
                 Some("software") | None => {}
-                Some(actor) => errors.push(Violation::RealizesNonSoftwareGoal {
+                Some(actor) => errors.push(Diagnostic::RealizesNonSoftwareGoal {
                     requirement: id.clone(),
                     target: target.clone(),
                     responsibility: actor.to_string(),
@@ -104,7 +104,7 @@ mod tests {
 
         let error = validate_links(&requirements, &goal_graph(&goals))
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -125,7 +125,7 @@ mod tests {
 
         let error = validate_links(&requirements, &goal_graph(&goals))
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -146,7 +146,7 @@ mod tests {
 
         let error = validate_links(&requirements, &goal_graph(&goals))
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -168,7 +168,7 @@ mod tests {
 
         let error = validate_links(&requirements, &goal_graph(&goals))
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 
@@ -185,7 +185,7 @@ mod tests {
 
         let error = validate_files(&requirements)
             .iter()
-            .map(|violation| violation.to_string())
+            .map(|diagnostic| diagnostic.to_string())
             .collect::<Vec<_>>()
             .join("\n");
 
