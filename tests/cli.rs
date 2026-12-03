@@ -231,3 +231,32 @@ fn outline_prints_kotlin_declarations() {
         .success()
         .stdout(predicate::str::contains("private fun secret(): Boolean"));
 }
+
+#[test]
+fn outline_prints_swift_declarations() {
+    let project = TempDir::new().unwrap();
+    write_project_file(
+        project.path(),
+        "Sources/Auth.swift",
+        "public struct AuthService {\n    public func login(id: String) -> Bool { true }\n    private func secret() -> Bool { false }\n}\n",
+    );
+
+    documu()
+        .arg("outline")
+        .current_dir(project.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("// Sources/Auth.swift"))
+        .stdout(predicate::str::contains("public struct AuthService {"))
+        .stdout(predicate::str::contains(
+            "public func login(id: String) -> Bool",
+        ))
+        .stdout(predicate::str::contains("private func secret()").not());
+
+    documu()
+        .args(["outline", "--all"])
+        .current_dir(project.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("private func secret() -> Bool"));
+}
