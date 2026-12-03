@@ -2,6 +2,7 @@ pub(crate) mod glossary;
 pub(crate) mod goals;
 pub(crate) mod requirements;
 pub(crate) mod schema;
+pub(crate) mod verify;
 
 use crate::config::load_config;
 use crate::diagnostic::Diagnostic;
@@ -18,7 +19,7 @@ pub fn run() -> Result<bool> {
     let mut diagnostics = Vec::new();
     let clean_dirs = validate_documents(&docs_dir, &mut diagnostics)?;
     validate_requirement_goal_links(&clean_dirs, &mut diagnostics);
-    validate_verify_scan(&project_dir, &config.verify, &mut diagnostics)?;
+    validate_verify_scan(&project_dir, &config.verify, &clean_dirs, &mut diagnostics)?;
     let clean = diagnostics.is_empty();
     if !clean {
         let message = diagnostics
@@ -94,12 +95,16 @@ fn validate_requirement_goal_links(clean_dirs: &CleanDocuments, diagnostics: &mu
 fn validate_verify_scan(
     project_dir: &Path,
     verify_config: &BTreeMap<String, crate::config::VerifyTarget>,
+    clean_dirs: &CleanDocuments,
     diagnostics: &mut Vec<Diagnostic>,
 ) -> Result<()> {
     diagnostics.extend(crate::verify_scan::scan_target_diagnostics(
         project_dir,
         verify_config,
     ));
+    if let Some(requirements) = clean_dirs.get(crate::docs::REQUIREMENTS_DIR_NAME) {
+        diagnostics.extend(verify::validate(project_dir, requirements, verify_config)?);
+    }
     Ok(())
 }
 
