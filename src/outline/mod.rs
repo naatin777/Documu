@@ -5,11 +5,9 @@ mod typescript;
 
 use crate::error::Result;
 use std::fs;
-use std::io;
+use std::io::{self, Write};
 use std::path::{Path, PathBuf};
 use typescript::TypeScriptDialect;
-
-pub use format::write;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OutlineScope {
@@ -30,7 +28,9 @@ pub fn run(paths: &[PathBuf], scope: OutlineScope) -> Result<()> {
         paths.to_vec()
     };
     let outlines = collect(&project_dir, &targets, scope)?;
-    write(&outlines, &mut io::stdout().lock())
+    let text = format::render_text(&outlines);
+    io::stdout().lock().write_all(text.as_bytes())?;
+    Ok(())
 }
 
 pub fn collect(

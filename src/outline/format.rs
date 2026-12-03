@@ -1,18 +1,18 @@
 use super::FileOutline;
-use crate::error::Result;
-use std::io::Write;
 
-pub fn write(outlines: &[FileOutline], writer: &mut impl Write) -> Result<()> {
+pub fn render_text(outlines: &[FileOutline]) -> String {
+    let mut output = String::new();
     for (index, outline) in outlines.iter().enumerate() {
         if index > 0 {
-            writeln!(writer)?;
+            output.push('\n');
         }
-        writeln!(writer, "// {}", outline.path.display())?;
+        output.push_str(&format!("// {}\n", outline.path.display()));
         for declaration in &outline.declarations {
-            writeln!(writer, "{declaration}")?;
+            output.push_str(declaration);
+            output.push('\n');
         }
     }
-    Ok(())
+    output
 }
 
 pub(super) fn format_block(header: &str, members: &[String]) -> String {
@@ -44,7 +44,7 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn writes_formatted_outlines() {
+    fn renders_outlines_as_text() {
         let outlines = vec![
             FileOutline {
                 path: PathBuf::from("src/a.rs"),
@@ -55,12 +55,9 @@ mod tests {
                 declarations: vec!["pub fn b()".to_string()],
             },
         ];
-        let mut output = Vec::new();
-
-        write(&outlines, &mut output).unwrap();
 
         assert_eq!(
-            String::from_utf8(output).unwrap(),
+            render_text(&outlines),
             "// src/a.rs\npub fn a()\n\n// src/b.rs\npub fn b()\n"
         );
     }
