@@ -179,7 +179,6 @@ mod tests {
     }
 
     #[test]
-    // documu: verify invalid-document-structure-is-error
     fn missing_required_purpose_field_fails() {
         let missing_audience = VALID_PURPOSE.replace("audience: aud\n", "");
 

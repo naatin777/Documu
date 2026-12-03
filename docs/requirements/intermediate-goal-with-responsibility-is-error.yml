@@ -6,3 +6,6 @@ fit_criterion:
   - given: goal `child-goal` が `parent-goal` をrefinesに書いており、`parent-goal` がresponsibilityを持っている
     when: documu checkを実行する
     then: 標準エラー出力に `parent-goal` が含まれる
+verified_by:
+  - file: src/check/goals.rs
+    test: graph_intermediate_goal_with_responsibility_fails

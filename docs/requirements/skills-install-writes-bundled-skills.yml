@@ -6,3 +6,6 @@ fit_criterion:
   - given: "`documu.yml` も `.agents` ディレクトリも存在しないディレクトリ"
     when: documu skills installを実行する
     then: "documuに同梱されたすべてのskillについて `.agents/skills/<skill名>/SKILL.md` が作られ、内容は同梱されたものと一致する"
+verified_by:
+  - file: tests/skills.rs
+    test: skills_install_writes_bundled_skills

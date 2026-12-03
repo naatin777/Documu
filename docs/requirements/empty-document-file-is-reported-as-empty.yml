@@ -8,3 +8,6 @@ fit_criterion:
     then: "エラーが `docs/purpose.yml` を指名し、ファイルが空であることが分かる"
 non_goals:
   - 空以外のinvalid状態ごとの個別メッセージ最適化
+verified_by:
+  - file: tests/cli.rs
+    test: empty_document_file_is_reported_as_empty

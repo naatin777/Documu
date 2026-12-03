@@ -6,3 +6,6 @@ fit_criterion:
   - given: "`.agents/skills/creating-documu-docs/SKILL.md` が内容 `edited` で存在し、`.agents/skills/reviewing-documu-docs/SKILL.md` は存在しない"
     when: documu skills installを実行する
     then: "終了コードは非ゼロで、標準エラー出力に `creating-documu-docs` が含まれ、既存ファイルの内容は `edited` のまま、`reviewing-documu-docs/SKILL.md` は作られていない"
+verified_by:
+  - file: tests/skills.rs
+    test: skills_install_fails_when_a_skill_file_exists
