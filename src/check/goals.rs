@@ -36,8 +36,7 @@ impl GoalGraph {
     pub(crate) fn build(instances: &[(PathBuf, Value)]) -> Result<Self, Violation> {
         let mut goals = BTreeMap::new();
         for (path, instance) in instances {
-            let goal = parse_instance::<Goal>(instance)
-                .map_err(|violation| violation.with_path(path.clone()))?;
+            let goal = parse_instance::<Goal>(instance, path)?;
             if let Some(id) = GoalId::parse(&file_id(path)) {
                 goals.insert(id, goal);
             }
@@ -62,10 +61,7 @@ pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> Vec<Violation> {
     let mut errors = Vec::new();
     for (path, _) in instances {
         if GoalId::parse(&file_id(path)).is_none() {
-            errors.push(Violation::new(format!(
-                "{}: goal filename must be lowercase letters, digits, and hyphens, such as prevent-scope-creep.yml",
-                path.display()
-            )));
+            errors.push(Violation::InvalidGoalFilename { path: path.clone() });
         }
     }
     let graph = match GoalGraph::build(instances) {
@@ -79,9 +75,10 @@ pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> Vec<Violation> {
         let mut seen = BTreeSet::new();
         for target in &goal.refines {
             if !seen.insert(target.clone()) {
-                errors.push(Violation::new(format!(
-                    "{id}: duplicate refines target: {target}"
-                )));
+                errors.push(Violation::DuplicateRefinesTarget {
+                    goal: id.clone(),
+                    target: target.clone(),
+                });
             }
             let known = match RefinesTarget::parse(target) {
                 Some(RefinesTarget::Purpose) => true,
@@ -89,21 +86,22 @@ pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> Vec<Violation> {
                 None => false,
             };
             if !known {
-                errors.push(Violation::new(format!(
-                    "{id}: refines unknown goal: {target}"
-                )));
+                errors.push(Violation::RefinesUnknownGoal {
+                    goal: id.clone(),
+                    target: target.clone(),
+                });
             }
         }
     }
     errors.extend(cycle_errors(&graph));
     for (id, goal) in &graph.goals {
         match (graph.is_terminal(id), &goal.responsibility) {
-            (false, Some(_)) => errors.push(Violation::new(format!(
-                "{id}: intermediate goal must not have responsibility because it is refined by other goals"
-            ))),
-            (true, None) => errors.push(Violation::new(format!(
-                "{id}: terminal goal must have responsibility because no other goal refines it"
-            ))),
+            (false, Some(_)) => {
+                errors.push(Violation::IntermediateGoalWithResponsibility { goal: id.clone() })
+            }
+            (true, None) => {
+                errors.push(Violation::TerminalGoalWithoutResponsibility { goal: id.clone() })
+            }
             _ => {}
         }
     }
@@ -111,7 +109,7 @@ pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> Vec<Violation> {
 }
 
 fn cycle_errors(graph: &GoalGraph) -> Vec<Violation> {
-    let mut errors = BTreeSet::new();
+    let mut errors: BTreeSet<(GoalId, GoalId)> = BTreeSet::new();
     // 0: unvisited, 1: on the current path, 2: finished
     let mut state: BTreeMap<GoalId, u8> = BTreeMap::new();
     for start in graph.goals.keys() {
@@ -141,7 +139,7 @@ fn cycle_errors(graph: &GoalGraph) -> Vec<Violation> {
                 stack.last_mut().unwrap().1 += 1;
                 let next = &parents[index];
                 if on_path.contains(next) {
-                    errors.insert(format!("{node}: refinement cycle detected through {next}"));
+                    errors.insert((node.clone(), next.clone()));
                 } else if state.get(next).copied().unwrap_or(0) == 0 {
                     state.insert(next.clone(), 1);
                     on_path.insert(next.clone());
@@ -154,7 +152,10 @@ fn cycle_errors(graph: &GoalGraph) -> Vec<Violation> {
             }
         }
     }
-    errors.into_iter().map(Violation::new).collect()
+    errors
+        .into_iter()
+        .map(|(goal, through)| Violation::RefinementCycle { goal, through })
+        .collect()
 }
 
 #[cfg(test)]

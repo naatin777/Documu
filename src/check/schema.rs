@@ -16,59 +16,83 @@ pub(crate) fn yaml_files(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-pub(crate) fn validate_file(path: &Path, document: &DocumentType) -> Result<Value, Violation> {
-    let violation_in_file = |violation: Violation| violation.with_path(path.to_path_buf());
+pub(crate) fn validate_file(path: &Path, document: &DocumentType) -> Result<Value, Vec<Violation>> {
     let content = fs::read_to_string(path).map_err(|error| {
-        if error.kind() == io::ErrorKind::NotFound {
-            violation_in_file(Violation::new("not found"))
+        vec![if error.kind() == io::ErrorKind::NotFound {
+            Violation::DocumentNotFound {
+                path: path.to_path_buf(),
+            }
         } else {
-            violation_in_file(Violation::new(error.to_string()))
-        }
+            Violation::DocumentUnreadable {
+                path: path.to_path_buf(),
+                message: error.to_string(),
+            }
+        }]
     })?;
     if content.trim().is_empty() {
-        return Err(violation_in_file(Violation::new("is empty")));
+        return Err(vec![Violation::DocumentEmpty {
+            path: path.to_path_buf(),
+        }]);
     }
-    validate_content(&content, document.schema_yaml, document.semantic_validate)
-        .map_err(|violation| violation_in_file(Violation::new(format!("is invalid\n{violation}"))))
+    validate_content(
+        &content,
+        document.schema_yaml,
+        document.semantic_validate,
+        path,
+    )
 }
 
 pub(crate) fn validate_content(
     content: &str,
     schema_yaml: &str,
     semantic_validate: Option<SemanticValidate>,
-) -> Result<Value, Violation> {
-    let instance = validate_document(content, schema_yaml)?;
+    path: &Path,
+) -> Result<Value, Vec<Violation>> {
+    let instance =
+        validate_document(content, schema_yaml, path).map_err(|violation| vec![violation])?;
     if let Some(validate) = semantic_validate {
-        validate(&instance)?;
+        let violations = validate(&instance, path);
+        if !violations.is_empty() {
+            return Err(violations);
+        }
     }
     Ok(instance)
 }
 
-pub(crate) fn validate_document(content: &str, schema_yaml: &str) -> Result<Value, Violation> {
-    let instance: Value = parse_yaml(content)?;
-    let schema: Value = parse_yaml(schema_yaml)?;
-    let validator =
-        jsonschema::validator_for(&schema).map_err(|error| Violation::new(error.to_string()))?;
+pub(crate) fn validate_document(
+    content: &str,
+    schema_yaml: &str,
+    path: &Path,
+) -> Result<Value, Violation> {
+    let instance: Value = parse_yaml(content).map_err(|message| Violation::InvalidYaml {
+        path: path.to_path_buf(),
+        message,
+    })?;
+    let schema: Value = parse_yaml(schema_yaml).expect("embedded schema must be valid YAML");
+    let validator = jsonschema::validator_for(&schema).expect("embedded schema must compile");
 
     let errors = validator
         .iter_errors(&instance)
         .map(|error| {
-            let path = error.instance_path();
-            if path.is_empty() {
+            let instance_path = error.instance_path();
+            if instance_path.is_empty() {
                 error.to_string()
             } else {
-                format!("{path}: {error}")
+                format!("{instance_path}: {error}")
             }
         })
         .collect::<Vec<_>>();
     if errors.is_empty() {
         Ok(instance)
     } else {
-        Err(Violation::new(errors.join("\n")))
+        Err(Violation::SchemaMismatch {
+            path: path.to_path_buf(),
+            errors,
+        })
     }
 }
 
-pub(crate) fn parse_yaml(content: &str) -> Result<Value, Violation> {
+pub(crate) fn parse_yaml(content: &str) -> Result<Value, String> {
     serde_saphyr::from_str_with_options(
         content,
         serde_saphyr::options! {
@@ -76,7 +100,7 @@ pub(crate) fn parse_yaml(content: &str) -> Result<Value, Violation> {
             underscored_numbers_as_strings: true,
         },
     )
-    .map_err(|error| Violation::new(error.to_string()))
+    .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]
@@ -98,24 +122,52 @@ mod tests {
 
     const VALID_GOAL: &str = "version: 1\nstatement: Invalid references are detected\nrefines:\n  - purpose\nresponsibility: software\n";
 
-    fn validate_purpose(content: &str) -> Result<(), Violation> {
-        validate_content(content, PURPOSE_SCHEMA_YAML, None).map(|_| ())
+    fn validate_purpose(content: &str) -> Result<(), String> {
+        validate_content(content, PURPOSE_SCHEMA_YAML, None, Path::new("test.yml"))
+            .map(|_| ())
+            .map_err(|violations| join_violations(&violations))
     }
 
-    fn validate_glossary(content: &str) -> Result<(), Violation> {
-        validate_content(content, GLOSSARY_SCHEMA_YAML, Some(validate_uniqueness)).map(|_| ())
+    fn validate_glossary(content: &str) -> Result<(), String> {
+        validate_content(
+            content,
+            GLOSSARY_SCHEMA_YAML,
+            Some(validate_uniqueness),
+            Path::new("test.yml"),
+        )
+        .map(|_| ())
+        .map_err(|violations| join_violations(&violations))
     }
 
-    fn validate_adr(content: &str) -> Result<(), Violation> {
-        validate_content(content, ADR_SCHEMA_YAML, None).map(|_| ())
+    fn validate_adr(content: &str) -> Result<(), String> {
+        validate_content(content, ADR_SCHEMA_YAML, None, Path::new("test.yml"))
+            .map(|_| ())
+            .map_err(|violations| join_violations(&violations))
     }
 
-    fn validate_goal(content: &str) -> Result<(), Violation> {
-        validate_content(content, GOALS_SCHEMA_YAML, None).map(|_| ())
+    fn validate_goal(content: &str) -> Result<(), String> {
+        validate_content(content, GOALS_SCHEMA_YAML, None, Path::new("test.yml"))
+            .map(|_| ())
+            .map_err(|violations| join_violations(&violations))
     }
 
-    fn validate_requirement(content: &str) -> Result<(), Violation> {
-        validate_content(content, REQUIREMENTS_SCHEMA_YAML, None).map(|_| ())
+    fn validate_requirement(content: &str) -> Result<(), String> {
+        validate_content(
+            content,
+            REQUIREMENTS_SCHEMA_YAML,
+            None,
+            Path::new("test.yml"),
+        )
+        .map(|_| ())
+        .map_err(|violations| join_violations(&violations))
+    }
+
+    fn join_violations(violations: &[Violation]) -> String {
+        violations
+            .iter()
+            .map(|violation| violation.to_string())
+            .collect::<Vec<_>>()
+            .join("\n")
     }
 
     #[test]
@@ -131,7 +183,8 @@ mod tests {
         let error = validate_purpose(&missing_audience).unwrap_err();
 
         // ルート直下のエラーではinstance pathを省略する
-        assert_eq!(error.to_string(), "\"audience\" is a required property");
+        assert!(error.contains("\"audience\" is a required property"));
+        assert!(!error.contains("/: \"audience\""));
     }
 
     #[test]

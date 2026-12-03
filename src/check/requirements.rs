@@ -1,5 +1,5 @@
 use super::goals::GoalGraph;
-use super::{file_id, parse_instance};
+use super::parse_instance;
 use crate::id::{GoalId, RequirementId};
 use crate::violation::Violation;
 use serde::Deserialize;
@@ -16,12 +16,10 @@ pub(crate) fn validate_files(instances: &[(PathBuf, Value)]) -> Vec<Violation> {
     instances
         .iter()
         .filter_map(|(path, _)| {
-            if RequirementId::parse(&file_id(path)).is_some() {
+            if RequirementId::parse(&super::file_id(path)).is_some() {
                 None
             } else {
-                Some(Violation::new(
-                    "requirement filename must be lowercase letters, digits, and hyphens, such as unknown-goal-reference-is-error.yml",
-                ).with_path(path.clone()))
+                Some(Violation::InvalidRequirementFilename { path: path.clone() })
             }
         })
         .collect()
@@ -33,41 +31,48 @@ pub(crate) fn validate_links(
 ) -> Vec<Violation> {
     let mut errors = Vec::new();
     for (path, instance) in requirements {
-        let id = file_id(path);
-        let requirement = match parse_instance::<Requirement>(instance) {
+        let Some(id) = RequirementId::parse(&super::file_id(path)) else {
+            continue;
+        };
+        let requirement = match parse_instance::<Requirement>(instance, path) {
             Ok(requirement) => requirement,
             Err(violation) => {
-                errors.push(violation.with_path(path.clone()));
+                errors.push(violation);
                 continue;
             }
         };
         let mut seen = BTreeSet::new();
         for target in &requirement.realizes {
             if !seen.insert(target.clone()) {
-                errors.push(Violation::new(format!(
-                    "{id}: duplicate realizes target: {target}"
-                )));
+                errors.push(Violation::DuplicateRealizesTarget {
+                    requirement: id.clone(),
+                    target: target.clone(),
+                });
             }
             let Some(target_id) =
                 GoalId::parse(target).filter(|target| graph.goals.contains_key(target))
             else {
-                errors.push(Violation::new(format!(
-                    "{id}: realizes unknown goal: {target}"
-                )));
+                errors.push(Violation::RealizesUnknownGoal {
+                    requirement: id.clone(),
+                    target: target.clone(),
+                });
                 continue;
             };
             let goal = &graph.goals[&target_id];
             if !graph.is_terminal(&target_id) {
-                errors.push(Violation::new(format!(
-                    "{id}: realizes intermediate goal: {target} because it is already realized through its subgoals"
-                )));
+                errors.push(Violation::RealizesIntermediateGoal {
+                    requirement: id.clone(),
+                    target: target.clone(),
+                });
                 continue;
             }
             match goal.responsibility.as_deref() {
                 Some("software") | None => {}
-                Some(actor) => errors.push(Violation::new(format!(
-                    "{id}: realizes goal responsible to {actor}, not software: {target}"
-                ))),
+                Some(actor) => errors.push(Violation::RealizesNonSoftwareGoal {
+                    requirement: id.clone(),
+                    target: target.clone(),
+                    responsibility: actor.to_string(),
+                }),
             }
         }
     }

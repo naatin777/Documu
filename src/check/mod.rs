@@ -43,7 +43,7 @@ fn validate_documents(docs_dir: &Path, violations: &mut Vec<Violation>) -> Resul
                 let path = docs_dir.join(file_name);
                 match schema::validate_file(&path, &document) {
                     Ok(_) => println!("{}: valid", path.display()),
-                    Err(violation) => violations.push(violation),
+                    Err(file_violations) => violations.extend(file_violations),
                 }
             }
             DocumentLocation::Dir(dir_name) => {
@@ -57,7 +57,7 @@ fn validate_documents(docs_dir: &Path, violations: &mut Vec<Violation>) -> Resul
                                 println!("{}: valid", path.display());
                                 instances.push((path, instance));
                             }
-                            Err(violation) => violations.push(violation),
+                            Err(file_violations) => violations.extend(file_violations),
                         }
                     }
                     if violations.len() == violation_count_before {
@@ -96,9 +96,10 @@ fn validate_verify_scan(
     clean_dirs: &CleanDocuments,
     violations: &mut Vec<Violation>,
 ) -> Result<()> {
-    for message in crate::verify_scan::scan_target_errors(project_dir, verify_config) {
-        violations.push(Violation::new(message));
-    }
+    violations.extend(crate::verify_scan::scan_target_violations(
+        project_dir,
+        verify_config,
+    ));
     if crate::verify_scan::has_scan_targets(verify_config)
         && let Some(requirements) = clean_dirs.get(crate::docs::REQUIREMENTS_DIR_NAME)
     {
@@ -120,8 +121,12 @@ pub(super) fn file_id(path: &Path) -> String {
 
 pub(super) fn parse_instance<T: serde::de::DeserializeOwned>(
     instance: &Value,
+    path: &Path,
 ) -> std::result::Result<T, Violation> {
-    serde_json::from_value(instance.clone()).map_err(|error| Violation::new(error.to_string()))
+    serde_json::from_value(instance.clone()).map_err(|error| Violation::InvalidStructure {
+        path: path.to_path_buf(),
+        message: error.to_string(),
+    })
 }
 
 #[cfg(test)]
@@ -138,8 +143,9 @@ pub(crate) mod test_helpers {
         entries
             .iter()
             .map(|(name, content)| {
-                let instance = validate_document(content, GOALS_SCHEMA_YAML).unwrap();
-                (PathBuf::from(format!("{name}.yml")), instance)
+                let path = PathBuf::from(format!("{name}.yml"));
+                let instance = validate_document(content, GOALS_SCHEMA_YAML, &path).unwrap();
+                (path, instance)
             })
             .collect()
     }
@@ -152,8 +158,9 @@ pub(crate) mod test_helpers {
         entries
             .iter()
             .map(|(name, content)| {
-                let instance = validate_document(content, REQUIREMENTS_SCHEMA_YAML).unwrap();
-                (PathBuf::from(format!("{name}.yml")), instance)
+                let path = PathBuf::from(format!("{name}.yml"));
+                let instance = validate_document(content, REQUIREMENTS_SCHEMA_YAML, &path).unwrap();
+                (path, instance)
             })
             .collect()
     }

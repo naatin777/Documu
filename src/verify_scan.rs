@@ -43,22 +43,27 @@ pub struct VerifyReference {
     pub line: usize,
 }
 
-pub fn scan_target_errors(
+pub fn scan_target_violations(
     project_dir: &Path,
     verify: &BTreeMap<String, VerifyTarget>,
-) -> Vec<String> {
-    let mut errors = Vec::new();
+) -> Vec<crate::violation::Violation> {
+    let mut violations = Vec::new();
     for (key, target) in verify {
         if Language::from_key(key).is_none() {
-            errors.push(format!("verify: unsupported language: {key}"));
+            violations.push(crate::violation::Violation::UnsupportedVerifyLanguage {
+                language: key.clone(),
+            });
         }
         for dir in &target.dirs {
             if !project_dir.join(dir).is_dir() {
-                errors.push(format!("verify: {key}: dir does not exist: {dir}"));
+                violations.push(crate::violation::Violation::VerifyDirNotFound {
+                    language: key.clone(),
+                    dir: dir.clone(),
+                });
             }
         }
     }
-    errors
+    violations
 }
 
 pub fn has_scan_targets(verify: &BTreeMap<String, VerifyTarget>) -> bool {

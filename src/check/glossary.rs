@@ -2,47 +2,60 @@ use crate::violation::Violation;
 use jsonschema::paths::Location;
 use serde_json::Value;
 use std::collections::BTreeMap;
+use std::path::Path;
 
-pub(crate) fn validate_uniqueness(instance: &Value) -> Result<(), Violation> {
+pub(crate) fn validate_uniqueness(instance: &Value, path: &Path) -> Vec<Violation> {
     let Some(terms) = instance.get("terms").and_then(Value::as_array) else {
-        return Ok(());
+        return Vec::new();
     };
     let terms_location = Location::new().join("terms");
-    let mut errors = duplicate_term_errors(terms, &terms_location, "term name");
+    let mut violations = duplicate_term_violations(terms, &terms_location, false, path);
     for (index, entry) in terms.iter().enumerate() {
         if let Some(avoid_terms) = entry.get("avoid_terms").and_then(Value::as_array) {
-            errors.extend(duplicate_term_errors(
+            violations.extend(duplicate_term_violations(
                 avoid_terms,
                 &terms_location.join(index).join("avoid_terms"),
-                "avoid term",
+                true,
+                path,
             ));
         }
     }
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(Violation::new(errors.join("\n")))
-    }
+    violations
 }
 
-fn duplicate_term_errors(
+fn duplicate_term_violations(
     entries: &[Value],
     location: &Location,
-    duplicate_kind: &str,
-) -> Vec<String> {
-    let mut seen = BTreeMap::new();
+    avoid_term: bool,
+    path: &Path,
+) -> Vec<Violation> {
+    let mut seen: BTreeMap<&str, Location> = BTreeMap::new();
     entries
         .iter()
         .enumerate()
         .filter_map(|(index, entry)| {
             let term = entry.get("term").and_then(Value::as_str)?;
-            let path = location.join(index).join("term");
-            if let Some(first_path) = seen.get(term) {
-                Some(format!(
-                    "duplicate {duplicate_kind} at {path}: {term} (first defined at {first_path})"
-                ))
+            let term_location = location.join(index).join("term");
+            if let Some(first_location) = seen.get(term) {
+                let location = term_location.to_string();
+                let first_location = first_location.to_string();
+                Some(if avoid_term {
+                    Violation::DuplicateAvoidTerm {
+                        path: path.to_path_buf(),
+                        term: term.to_string(),
+                        location,
+                        first_location,
+                    }
+                } else {
+                    Violation::DuplicateTermName {
+                        path: path.to_path_buf(),
+                        term: term.to_string(),
+                        location,
+                        first_location,
+                    }
+                })
             } else {
-                seen.insert(term, path);
+                seen.insert(term, term_location);
                 None
             }
         })
@@ -55,8 +68,21 @@ mod tests {
     use crate::check::schema::validate_content;
     use crate::docs::GLOSSARY_SCHEMA_YAML;
 
-    fn validate_glossary(content: &str) -> Result<(), Violation> {
-        validate_content(content, GLOSSARY_SCHEMA_YAML, Some(validate_uniqueness)).map(|_| ())
+    fn validate_glossary(content: &str) -> Result<(), String> {
+        validate_content(
+            content,
+            GLOSSARY_SCHEMA_YAML,
+            Some(validate_uniqueness),
+            std::path::Path::new("test.yml"),
+        )
+        .map(|_| ())
+        .map_err(|violations| {
+            violations
+                .iter()
+                .map(|violation| violation.to_string())
+                .collect::<Vec<_>>()
+                .join("\n")
+        })
     }
 
     #[test]
