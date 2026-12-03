@@ -1,4 +1,5 @@
 use crate::error::{Error, Result};
+use crate::violation::Violation;
 use serde_json::Value;
 use std::fs::{self, OpenOptions};
 use std::io;
@@ -15,8 +16,8 @@ pub const ADR_SCHEMA_YAML: &str = include_str!("../schemas/adr.schema.yaml");
 pub const GOALS_SCHEMA_YAML: &str = include_str!("../schemas/goals.schema.yaml");
 pub const REQUIREMENTS_SCHEMA_YAML: &str = include_str!("../schemas/requirements.schema.yaml");
 
-pub type SemanticValidate = fn(&Value) -> Result<()>;
-pub type CollectionValidate = fn(&[(PathBuf, Value)]) -> Result<()>;
+pub type SemanticValidate = fn(&Value) -> std::result::Result<(), Violation>;
+pub type CollectionValidate = fn(&[(PathBuf, Value)]) -> Vec<Violation>;
 
 #[derive(Clone, Copy)]
 pub enum DocumentLocation {
@@ -81,10 +82,6 @@ pub fn create_docs_scaffold(project_dir: &Path, docs_dir: &Path) -> Result<()> {
 }
 
 fn create_empty_file(path: &Path) -> Result<()> {
-    let name = path
-        .file_name()
-        .map(|name| name.to_string_lossy().into_owned())
-        .unwrap_or_else(|| path.display().to_string());
     OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -92,7 +89,9 @@ fn create_empty_file(path: &Path) -> Result<()> {
         .map(|_| ())
         .map_err(|error| {
             if error.kind() == io::ErrorKind::AlreadyExists {
-                Error::AlreadyExists(format!("{name} already exists"))
+                Error::AlreadyExists {
+                    files: vec![path.to_path_buf()],
+                }
             } else {
                 Error::Io(error)
             }
@@ -147,7 +146,7 @@ mod tests {
 
         let error = create_docs_scaffold(dir.path(), Path::new("docs")).unwrap_err();
 
-        assert!(matches!(error, Error::AlreadyExists(_)));
+        assert!(matches!(error, Error::AlreadyExists { .. }));
         assert_eq!(fs::read_to_string(&path).unwrap(), "existing");
     }
 }

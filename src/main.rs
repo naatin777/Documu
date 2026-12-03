@@ -7,6 +7,7 @@ mod init;
 mod schema;
 mod skills;
 mod verify_scan;
+mod violation;
 
 use clap::{Parser, Subcommand};
 use schema::SchemaType;
@@ -53,22 +54,38 @@ enum SkillsCommand {
 }
 
 impl Commands {
-    fn run(self) -> error::Result<()> {
+    fn run(self) -> error::Result<ExitCode> {
         match self {
-            Commands::Init { docs_dir } => init::run(std::path::Path::new(&docs_dir)),
-            Commands::Check => check::run(),
-            Commands::Schema { schema_type } => schema::run(schema_type),
-            Commands::Skills { action } => match action {
-                SkillsCommand::Install => skills::run_install(),
-                SkillsCommand::Update => skills::run_update(),
-            },
+            Commands::Init { docs_dir } => {
+                init::run(std::path::Path::new(&docs_dir))?;
+                Ok(ExitCode::SUCCESS)
+            }
+            Commands::Check => {
+                let clean = check::run()?;
+                Ok(if clean {
+                    ExitCode::SUCCESS
+                } else {
+                    ExitCode::FAILURE
+                })
+            }
+            Commands::Schema { schema_type } => {
+                schema::run(schema_type)?;
+                Ok(ExitCode::SUCCESS)
+            }
+            Commands::Skills { action } => {
+                match action {
+                    SkillsCommand::Install => skills::run_install(),
+                    SkillsCommand::Update => skills::run_update(),
+                }?;
+                Ok(ExitCode::SUCCESS)
+            }
         }
     }
 }
 
 fn main() -> ExitCode {
     match Cli::parse().command.run() {
-        Ok(()) => ExitCode::SUCCESS,
+        Ok(exit_code) => exit_code,
         Err(error) => {
             eprintln!("error: {error}");
             ExitCode::FAILURE

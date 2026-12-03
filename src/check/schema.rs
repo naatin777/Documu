@@ -1,11 +1,11 @@
 use crate::docs::{DocumentType, SemanticValidate};
-use crate::error::{Error, Result};
+use crate::violation::Violation;
 use serde_json::Value;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub(crate) fn yaml_files(dir: &Path) -> Result<Vec<PathBuf>> {
+pub(crate) fn yaml_files(dir: &Path) -> std::io::Result<Vec<PathBuf>> {
     let mut paths = fs::read_dir(dir)?
         .collect::<std::io::Result<Vec<_>>>()?
         .into_iter()
@@ -16,27 +16,27 @@ pub(crate) fn yaml_files(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-pub(crate) fn validate_file(path: &Path, document: &DocumentType) -> Result<Value> {
+pub(crate) fn validate_file(path: &Path, document: &DocumentType) -> Result<Value, Violation> {
+    let violation_in_file = |violation: Violation| violation.with_path(path.to_path_buf());
     let content = fs::read_to_string(path).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
-            Error::Invalid(format!("{} not found", path.display()))
+            violation_in_file(Violation::new("not found"))
         } else {
-            Error::Io(error)
+            violation_in_file(Violation::new(error.to_string()))
         }
     })?;
     if content.trim().is_empty() {
-        return Err(Error::Invalid(format!("{} is empty", path.display())));
+        return Err(violation_in_file(Violation::new("is empty")));
     }
-    let instance = validate_content(&content, document.schema_yaml, document.semantic_validate)
-        .map_err(|error| Error::Invalid(format!("{} is invalid\n{}", path.display(), error)))?;
-    Ok(instance)
+    validate_content(&content, document.schema_yaml, document.semantic_validate)
+        .map_err(|violation| violation_in_file(Violation::new(format!("is invalid\n{violation}"))))
 }
 
 pub(crate) fn validate_content(
     content: &str,
     schema_yaml: &str,
     semantic_validate: Option<SemanticValidate>,
-) -> Result<Value> {
+) -> Result<Value, Violation> {
     let instance = validate_document(content, schema_yaml)?;
     if let Some(validate) = semantic_validate {
         validate(&instance)?;
@@ -44,11 +44,11 @@ pub(crate) fn validate_content(
     Ok(instance)
 }
 
-pub(crate) fn validate_document(content: &str, schema_yaml: &str) -> Result<Value> {
+pub(crate) fn validate_document(content: &str, schema_yaml: &str) -> Result<Value, Violation> {
     let instance: Value = parse_yaml(content)?;
     let schema: Value = parse_yaml(schema_yaml)?;
     let validator =
-        jsonschema::validator_for(&schema).map_err(|error| Error::Invalid(error.to_string()))?;
+        jsonschema::validator_for(&schema).map_err(|error| Violation::new(error.to_string()))?;
 
     let errors = validator
         .iter_errors(&instance)
@@ -64,11 +64,11 @@ pub(crate) fn validate_document(content: &str, schema_yaml: &str) -> Result<Valu
     if errors.is_empty() {
         Ok(instance)
     } else {
-        Err(Error::Invalid(errors.join("\n")))
+        Err(Violation::new(errors.join("\n")))
     }
 }
 
-pub(crate) fn parse_yaml(content: &str) -> Result<Value> {
+pub(crate) fn parse_yaml(content: &str) -> Result<Value, Violation> {
     serde_saphyr::from_str_with_options(
         content,
         serde_saphyr::options! {
@@ -76,7 +76,7 @@ pub(crate) fn parse_yaml(content: &str) -> Result<Value> {
             underscored_numbers_as_strings: true,
         },
     )
-    .map_err(|error| Error::Invalid(error.to_string()))
+    .map_err(|error| Violation::new(error.to_string()))
 }
 
 #[cfg(test)]
@@ -98,23 +98,23 @@ mod tests {
 
     const VALID_GOAL: &str = "version: 1\nstatement: Invalid references are detected\nrefines:\n  - purpose\nresponsibility: software\n";
 
-    fn validate_purpose(content: &str) -> Result<()> {
+    fn validate_purpose(content: &str) -> Result<(), Violation> {
         validate_content(content, PURPOSE_SCHEMA_YAML, None).map(|_| ())
     }
 
-    fn validate_glossary(content: &str) -> Result<()> {
+    fn validate_glossary(content: &str) -> Result<(), Violation> {
         validate_content(content, GLOSSARY_SCHEMA_YAML, Some(validate_uniqueness)).map(|_| ())
     }
 
-    fn validate_adr(content: &str) -> Result<()> {
+    fn validate_adr(content: &str) -> Result<(), Violation> {
         validate_content(content, ADR_SCHEMA_YAML, None).map(|_| ())
     }
 
-    fn validate_goal(content: &str) -> Result<()> {
+    fn validate_goal(content: &str) -> Result<(), Violation> {
         validate_content(content, GOALS_SCHEMA_YAML, None).map(|_| ())
     }
 
-    fn validate_requirement(content: &str) -> Result<()> {
+    fn validate_requirement(content: &str) -> Result<(), Violation> {
         validate_content(content, REQUIREMENTS_SCHEMA_YAML, None).map(|_| ())
     }
 

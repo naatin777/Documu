@@ -7,14 +7,7 @@ pub fn run(docs_dir: &Path) -> Result<()> {
     let project_dir = std::env::current_dir()?;
     let existing = existing_files_written_by_init(&project_dir, docs_dir);
     if !existing.is_empty() {
-        let file_list = existing
-            .iter()
-            .map(|path| path.display().to_string())
-            .collect::<Vec<_>>()
-            .join(", ");
-        return Err(Error::AlreadyExists(format!(
-            "files already exist: {file_list}"
-        )));
+        return Err(Error::AlreadyExists { files: existing });
     }
     create_file(
         &project_dir,

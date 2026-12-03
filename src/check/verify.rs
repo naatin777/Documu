@@ -1,22 +1,23 @@
-use super::invalid_data_errors;
-use crate::error::Result;
 use crate::id::RequirementId;
 use crate::verify_scan::VerifyReference;
+use crate::violation::Violation;
 use std::collections::BTreeSet;
 
 pub(crate) fn validate_references(
     requirement_ids: &BTreeSet<RequirementId>,
     references: &[VerifyReference],
-) -> Result<()> {
-    let mut errors = Vec::new();
+) -> Vec<Violation> {
+    let mut violations = Vec::new();
     for reference in references {
         if !requirement_ids.contains(&reference.requirement_id) {
-            errors.push(format!(
-                "{}:{}: verify reference targets unknown requirement: {}",
-                reference.path.display(),
-                reference.line,
-                reference.requirement_id
-            ));
+            violations.push(
+                Violation::new(format!(
+                    "verify reference targets unknown requirement: {}",
+                    reference.requirement_id
+                ))
+                .with_path(reference.path.clone())
+                .with_line(reference.line),
+            );
         }
     }
     let referenced: BTreeSet<&str> = references
@@ -25,8 +26,10 @@ pub(crate) fn validate_references(
         .collect();
     for id in requirement_ids {
         if !referenced.contains(id.as_str()) {
-            errors.push(format!("{id}: requirement has no verify reference"));
+            violations.push(Violation::new(format!(
+                "{id}: requirement has no verify reference"
+            )));
         }
     }
-    invalid_data_errors("verify references are invalid", errors)
+    violations
 }

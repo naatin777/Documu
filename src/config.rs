@@ -35,9 +35,7 @@ pub fn load_config(project_dir: &Path) -> Result<Config> {
     let path = project_dir.join(CONFIG_FILE_NAME);
     let content = fs::read_to_string(&path).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
-            Error::Invalid(format!(
-                "{CONFIG_FILE_NAME} not found. Run `documu init` first"
-            ))
+            Error::ConfigNotFound
         } else {
             Error::Io(error)
         }
@@ -49,7 +47,7 @@ pub fn load_config(project_dir: &Path) -> Result<Config> {
             underscored_numbers_as_strings: true,
         },
     )
-    .map_err(|error| Error::Invalid(error.to_string()))
+    .map_err(|error| Error::InvalidConfig(error.to_string()))
 }
 
 pub fn create_file(project_dir: &Path, config: &Config) -> Result<PathBuf> {
@@ -61,7 +59,9 @@ pub fn create_file(project_dir: &Path, config: &Config) -> Result<PathBuf> {
         .open(&path)
         .map_err(|error| {
             if error.kind() == io::ErrorKind::AlreadyExists {
-                Error::AlreadyExists(format!("{CONFIG_FILE_NAME} already exists"))
+                Error::AlreadyExists {
+                    files: vec![path.clone()],
+                }
             } else {
                 Error::Io(error)
             }
@@ -71,7 +71,7 @@ pub fn create_file(project_dir: &Path, config: &Config) -> Result<PathBuf> {
 }
 
 fn serialize_config(config: &Config) -> Result<String> {
-    serde_saphyr::to_string(config).map_err(|error| Error::Invalid(error.to_string()))
+    serde_saphyr::to_string(config).map_err(|error| Error::InvalidConfig(error.to_string()))
 }
 
 #[cfg(test)]
@@ -118,7 +118,7 @@ mod tests {
 
         let error = create_file(dir.path(), &Config::new("docs")).unwrap_err();
 
-        assert!(matches!(error, Error::AlreadyExists(_)));
+        assert!(matches!(error, Error::AlreadyExists { .. }));
         assert_eq!(fs::read_to_string(&path).unwrap(), "existing");
     }
 }

@@ -6,26 +6,36 @@ pub(crate) mod verify;
 
 use crate::config::load_config;
 use crate::docs::{DOCUMENT_TYPES, DocumentLocation};
-use crate::error::{Error, Result};
+use crate::error::Result;
 use crate::id::RequirementId;
+use crate::violation::Violation;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 
-pub fn run() -> Result<()> {
+pub fn run() -> Result<bool> {
     let project_dir = std::env::current_dir()?;
     let config = load_config(&project_dir)?;
     let docs_dir = project_dir.join(&config.docs_dir);
-    let mut errors = Vec::new();
-    let clean_dirs = validate_documents(&docs_dir, &mut errors)?;
-    validate_requirement_goal_links(&clean_dirs, &mut errors);
-    validate_verify_scan(&project_dir, &config.verify, &clean_dirs, &mut errors);
-    combine_errors(errors)
+    let mut violations = Vec::new();
+    let clean_dirs = validate_documents(&docs_dir, &mut violations)?;
+    validate_requirement_goal_links(&clean_dirs, &mut violations);
+    validate_verify_scan(&project_dir, &config.verify, &clean_dirs, &mut violations);
+    let clean = violations.is_empty();
+    if !clean {
+        let message = violations
+            .iter()
+            .map(|violation| violation.to_string())
+            .collect::<Vec<_>>()
+            .join("\n\n");
+        eprintln!("{message}");
+    }
+    Ok(clean)
 }
 
 type CleanDocuments = BTreeMap<&'static str, Vec<(PathBuf, Value)>>;
 
-fn validate_documents(docs_dir: &Path, errors: &mut Vec<Error>) -> Result<CleanDocuments> {
+fn validate_documents(docs_dir: &Path, violations: &mut Vec<Violation>) -> Result<CleanDocuments> {
     let mut clean_dirs: CleanDocuments = BTreeMap::new();
     for document in DOCUMENT_TYPES {
         match document.location {
@@ -33,32 +43,32 @@ fn validate_documents(docs_dir: &Path, errors: &mut Vec<Error>) -> Result<CleanD
                 let path = docs_dir.join(file_name);
                 match schema::validate_file(&path, &document) {
                     Ok(_) => println!("{}: valid", path.display()),
-                    Err(error) => errors.push(error),
+                    Err(violation) => violations.push(violation),
                 }
             }
             DocumentLocation::Dir(dir_name) => {
                 let dir = docs_dir.join(dir_name);
                 if dir.is_dir() {
                     let mut instances = Vec::new();
-                    let error_count_before = errors.len();
+                    let violation_count_before = violations.len();
                     for path in schema::yaml_files(&dir)? {
                         match schema::validate_file(&path, &document) {
                             Ok(instance) => {
                                 println!("{}: valid", path.display());
                                 instances.push((path, instance));
                             }
-                            Err(error) => errors.push(error),
+                            Err(violation) => violations.push(violation),
                         }
                     }
-                    if errors.len() == error_count_before {
-                        let collection_error = document
+                    if violations.len() == violation_count_before {
+                        let collection_violations = document
                             .collection_validate
-                            .and_then(|validate| validate(&instances).err());
-                        match collection_error {
-                            Some(error) => errors.push(error),
-                            None => {
-                                clean_dirs.insert(dir_name, instances);
-                            }
+                            .map(|validate| validate(&instances))
+                            .unwrap_or_default();
+                        if collection_violations.is_empty() {
+                            clean_dirs.insert(dir_name, instances);
+                        } else {
+                            violations.extend(collection_violations);
                         }
                     }
                 }
@@ -68,18 +78,14 @@ fn validate_documents(docs_dir: &Path, errors: &mut Vec<Error>) -> Result<CleanD
     Ok(clean_dirs)
 }
 
-fn validate_requirement_goal_links(clean_dirs: &CleanDocuments, errors: &mut Vec<Error>) {
+fn validate_requirement_goal_links(clean_dirs: &CleanDocuments, violations: &mut Vec<Violation>) {
     if let (Some(requirements), Some(goals)) = (
         clean_dirs.get(crate::docs::REQUIREMENTS_DIR_NAME),
         clean_dirs.get(crate::docs::GOALS_DIR_NAME),
     ) {
         match goals::GoalGraph::build(goals) {
-            Ok(graph) => {
-                if let Err(error) = requirements::validate_links(requirements, &graph) {
-                    errors.push(error);
-                }
-            }
-            Err(error) => errors.push(error),
+            Ok(graph) => violations.extend(requirements::validate_links(requirements, &graph)),
+            Err(violation) => violations.push(violation),
         }
     }
 }
@@ -88,10 +94,10 @@ fn validate_verify_scan(
     project_dir: &Path,
     verify_config: &BTreeMap<String, crate::config::VerifyTarget>,
     clean_dirs: &CleanDocuments,
-    errors: &mut Vec<Error>,
+    violations: &mut Vec<Violation>,
 ) {
     for message in crate::verify_scan::scan_target_errors(project_dir, verify_config) {
-        errors.push(Error::Invalid(message));
+        violations.push(Violation::new(message));
     }
     if crate::verify_scan::has_scan_targets(verify_config)
         && let Some(requirements) = clean_dirs.get(crate::docs::REQUIREMENTS_DIR_NAME)
@@ -102,25 +108,10 @@ fn validate_verify_scan(
             .collect();
         match crate::verify_scan::scan_project(project_dir, verify_config) {
             Ok(references) => {
-                if let Err(error) = verify::validate_references(&ids, &references) {
-                    errors.push(error);
-                }
+                violations.extend(verify::validate_references(&ids, &references));
             }
-            Err(error) => errors.push(error),
+            Err(error) => violations.push(Violation::new(error.to_string())),
         }
-    }
-}
-
-fn combine_errors(errors: Vec<Error>) -> Result<()> {
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        let message = errors
-            .into_iter()
-            .map(|error| error.to_string())
-            .collect::<Vec<_>>()
-            .join("\n\n");
-        Err(Error::Invalid(message))
     }
 }
 
@@ -130,16 +121,10 @@ pub(super) fn file_id(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-pub(super) fn invalid_data_errors(header: &str, errors: Vec<String>) -> Result<()> {
-    if errors.is_empty() {
-        Ok(())
-    } else {
-        Err(Error::Invalid(format!("{header}\n{}", errors.join("\n"))))
-    }
-}
-
-pub(super) fn parse_instance<T: serde::de::DeserializeOwned>(instance: &Value) -> Result<T> {
-    serde_json::from_value(instance.clone()).map_err(|error| Error::Invalid(error.to_string()))
+pub(super) fn parse_instance<T: serde::de::DeserializeOwned>(
+    instance: &Value,
+) -> std::result::Result<T, Violation> {
+    serde_json::from_value(instance.clone()).map_err(|error| Violation::new(error.to_string()))
 }
 
 #[cfg(test)]
