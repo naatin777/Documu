@@ -1,4 +1,5 @@
 use super::OutlineScope;
+use super::format::{format_block, normalize_declaration};
 use ast_grep_core::Node;
 use ast_grep_core::source::Doc;
 use ast_grep_language::{LanguageExt, SupportLang};
@@ -24,13 +25,13 @@ fn extract_declarations_in<D: Doc>(
     for child in parent.children() {
         match child.kind().as_ref() {
             "function_item" => {
-                if let Some(declaration) = extract_function(&child, source, scope, visibility) {
-                    declarations.push(declaration);
+                if should_include(&child, scope, visibility) {
+                    declarations.push(format_function(&child, source));
                 }
             }
             "function_signature_item" => {
                 if should_include(&child, scope, visibility) {
-                    declarations.push(collapse_signature(child.text().as_ref()));
+                    declarations.push(normalize_declaration(child.text().as_ref()));
                 }
             }
             "struct_item" => {
@@ -45,12 +46,12 @@ fn extract_declarations_in<D: Doc>(
             }
             "type_item" => {
                 if should_include(&child, scope, visibility) {
-                    declarations.push(collapse_signature(child.text().as_ref()));
+                    declarations.push(normalize_declaration(child.text().as_ref()));
                 }
             }
             "associated_type" => {
                 if visibility == MemberVisibility::Inherited {
-                    declarations.push(collapse_signature(child.text().as_ref()));
+                    declarations.push(normalize_declaration(child.text().as_ref()));
                 }
             }
             "const_item" | "static_item" => {
@@ -92,26 +93,12 @@ fn has_visibility<D: Doc>(node: &Node<D>) -> bool {
         .any(|child| child.kind() == "visibility_modifier")
 }
 
-fn extract_function<D: Doc>(
-    node: &Node<D>,
-    source: &str,
-    scope: OutlineScope,
-    visibility: MemberVisibility,
-) -> Option<String> {
-    let test = has_test_attribute(node);
-    if !test && !should_include(node, scope, visibility) {
-        return None;
-    }
+fn format_function<D: Doc>(node: &Node<D>, source: &str) -> String {
     let header = match node.field("body") {
         Some(body) => &source[node.range().start..body.range().start],
         None => &source[node.range()],
     };
-    let signature = collapse_signature(header);
-    Some(if test {
-        format!("#[test] {signature}")
-    } else {
-        signature
-    })
+    normalize_declaration(header)
 }
 
 fn format_const_or_static<D: Doc>(node: &Node<D>, source: &str) -> String {
@@ -119,43 +106,43 @@ fn format_const_or_static<D: Doc>(node: &Node<D>, source: &str) -> String {
         Some(ty) => &source[node.range().start..ty.range().end],
         None => &source[node.range()],
     };
-    collapse_signature(header)
+    normalize_declaration(header)
 }
 
 fn format_struct<D: Doc>(node: &Node<D>, source: &str) -> String {
     let Some(body) = node.field("body") else {
-        return collapse_signature(&source[node.range()]);
+        return normalize_declaration(&source[node.range()]);
     };
     if body.kind() != "field_declaration_list" {
-        return collapse_signature(&source[node.range()]);
+        return normalize_declaration(&source[node.range()]);
     }
-    let header = collapse_signature(&source[node.range().start..body.range().start]);
+    let header = normalize_declaration(&source[node.range().start..body.range().start]);
     let fields: Vec<String> = body
         .children()
         .filter(|child| child.kind() == "field_declaration")
-        .map(|field| format!("{},", collapse_signature(field.text().as_ref())))
+        .map(|field| format!("{},", normalize_declaration(field.text().as_ref())))
         .collect();
     format_block(&header, &fields)
 }
 
 fn format_enum<D: Doc>(node: &Node<D>, source: &str) -> String {
     let Some(body) = node.field("body") else {
-        return collapse_signature(&source[node.range()]);
+        return normalize_declaration(&source[node.range()]);
     };
-    let header = collapse_signature(&source[node.range().start..body.range().start]);
+    let header = normalize_declaration(&source[node.range().start..body.range().start]);
     let variants: Vec<String> = body
         .children()
         .filter(|child| child.kind() == "enum_variant")
-        .map(|variant| format!("{},", collapse_signature(variant.text().as_ref())))
+        .map(|variant| format!("{},", normalize_declaration(variant.text().as_ref())))
         .collect();
     format_block(&header, &variants)
 }
 
 fn format_trait<D: Doc>(node: &Node<D>, source: &str, scope: OutlineScope) -> String {
     let Some(body) = node.field("body") else {
-        return collapse_signature(&source[node.range()]);
+        return normalize_declaration(&source[node.range()]);
     };
-    let header = collapse_signature(&source[node.range().start..body.range().start]);
+    let header = normalize_declaration(&source[node.range().start..body.range().start]);
     let members = extract_declarations_in(&body, source, scope, MemberVisibility::Inherited);
     format_block(&header, &members)
 }
@@ -171,64 +158,21 @@ fn extract_impl<D: Doc>(node: &Node<D>, source: &str, scope: OutlineScope) -> Op
     if members.is_empty() {
         return None;
     }
-    let header = collapse_signature(&source[node.range().start..body.range().start]);
+    let header = normalize_declaration(&source[node.range().start..body.range().start]);
     Some(format_block(&header, &members))
 }
 
 fn extract_module<D: Doc>(node: &Node<D>, source: &str, scope: OutlineScope) -> Option<String> {
     let Some(body) = node.field("body") else {
         return should_include(node, scope, MemberVisibility::Explicit)
-            .then(|| collapse_signature(&source[node.range()]));
+            .then(|| normalize_declaration(&source[node.range()]));
     };
     let members = extract_declarations_in(&body, source, scope, MemberVisibility::Explicit);
     if members.is_empty() {
         return None;
     }
-    let header = collapse_signature(&source[node.range().start..body.range().start]);
+    let header = normalize_declaration(&source[node.range().start..body.range().start]);
     Some(format_block(&header, &members))
-}
-
-fn format_block(header: &str, members: &[String]) -> String {
-    if members.is_empty() {
-        return format!("{header} {{}}");
-    }
-    let mut lines = vec![format!("{header} {{")];
-    for member in members {
-        for line in member.lines() {
-            lines.push(format!("    {line}"));
-        }
-    }
-    lines.push("}".to_string());
-    lines.join("\n")
-}
-
-fn has_test_attribute<D: Doc>(function: &Node<D>) -> bool {
-    for sibling in function.prev_all() {
-        let kind = sibling.kind();
-        if kind == "line_comment" || kind == "block_comment" {
-            continue;
-        }
-        if kind != "attribute_item" {
-            break;
-        }
-        let text = sibling.text();
-        let inner = text.trim_start_matches('#').trim_start_matches('[').trim();
-        let path_end = inner.find(['(', ' ', ']']).unwrap_or(inner.len());
-        let path = &inner[..path_end];
-        if path == "test" || path.ends_with("::test") || path == "rstest" {
-            return true;
-        }
-    }
-    false
-}
-
-fn collapse_signature(text: &str) -> String {
-    let collapsed = text.split_whitespace().collect::<Vec<_>>().join(" ");
-    collapsed
-        .replace("( ", "(")
-        .replace(" )", ")")
-        .replace(",)", ")")
-        .replace(", }", " }")
 }
 
 #[cfg(test)]
@@ -236,7 +180,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn public_and_tests_scope_extracts_public_items_and_tests_only() {
+    fn public_scope_extracts_visible_declarations_only() {
         let source = r#"
 pub const VERSION: u32 = 1;
 const INTERNAL: u32 = 2;
@@ -255,50 +199,38 @@ pub fn activate(id: UserId) -> Status {
 }
 
 fn helper() {}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    #[test]
-    // comment between attribute and fn
-    fn activates_user() {
-        let _ = activate(UserId("a".into()));
-    }
-}
 "#;
 
-        let items = extract(source, OutlineScope::PublicAndTests);
+        let declarations = extract(source, OutlineScope::Public);
 
         assert_eq!(
-            items,
+            declarations,
             vec![
                 "pub const VERSION: u32",
                 "pub struct UserId(String);",
                 "pub enum Status {\n    Active,\n    Suspended { reason: String },\n}",
                 "pub fn activate(id: UserId) -> Status",
-                "mod tests {\n    #[test] fn activates_user()\n}",
             ]
         );
     }
 
     #[test]
-    fn all_scope_includes_private_items() {
+    fn all_scope_includes_private_declarations() {
         let source = r#"
 const INTERNAL: u32 = 2;
 fn helper(x: i32) -> i32 { x + 1 }
 "#;
 
-        let items = extract(source, OutlineScope::All);
+        let declarations = extract(source, OutlineScope::All);
 
         assert_eq!(
-            items,
+            declarations,
             vec!["const INTERNAL: u32", "fn helper(x: i32) -> i32"]
         );
     }
 
     #[test]
-    fn impl_omits_private_methods_in_public_and_tests_scope() {
+    fn impl_omits_private_methods_in_public_scope() {
         let source = r#"
 pub struct Counter(u32);
 
@@ -308,10 +240,10 @@ impl Counter {
 }
 "#;
 
-        let items = extract(source, OutlineScope::PublicAndTests);
+        let declarations = extract(source, OutlineScope::Public);
 
         assert_eq!(
-            items,
+            declarations,
             vec![
                 "pub struct Counter(u32);",
                 "impl Counter {\n    pub fn new() -> Self\n}",
@@ -330,10 +262,10 @@ pub fn create(
 }
 "#;
 
-        let items = extract(source, OutlineScope::PublicAndTests);
+        let declarations = extract(source, OutlineScope::Public);
 
         assert_eq!(
-            items,
+            declarations,
             vec!["pub fn create(project_dir: &Path, docs_dir: &Path) -> Result<()>"]
         );
     }

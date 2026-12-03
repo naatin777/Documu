@@ -93,12 +93,12 @@ fn init_preserves_existing_files_when_they_exist() {
 }
 
 #[test]
-fn outline_prints_public_signatures_and_tests() {
+fn outline_prints_public_declarations() {
     let project = TempDir::new().unwrap();
     write_project_file(
         project.path(),
         "src/lib.rs",
-        "pub fn greet(name: &str) -> String { name.into() }\nfn secret() {}\n#[test]\nfn greets() {}\n",
+        "pub fn greet(name: &str) -> String { name.into() }\nfn secret() {}\n",
     );
 
     documu()
@@ -110,7 +110,6 @@ fn outline_prints_public_signatures_and_tests() {
         .stdout(predicate::str::contains(
             "pub fn greet(name: &str) -> String",
         ))
-        .stdout(predicate::str::contains("#[test] fn greets()"))
         .stdout(predicate::str::contains("fn secret()").not());
 
     documu()
@@ -119,4 +118,33 @@ fn outline_prints_public_signatures_and_tests() {
         .assert()
         .success()
         .stdout(predicate::str::contains("fn secret()"));
+}
+
+#[test]
+fn outline_prints_typescript_exports() {
+    let project = TempDir::new().unwrap();
+    write_project_file(
+        project.path(),
+        "src/auth.ts",
+        "export type UserId = string;\nexport function login(id: UserId): boolean { return true; }\nfunction helper() {}\n",
+    );
+
+    documu()
+        .arg("outline")
+        .current_dir(project.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("// src/auth.ts"))
+        .stdout(predicate::str::contains("export type UserId = string"))
+        .stdout(predicate::str::contains(
+            "export function login(id: UserId): boolean",
+        ))
+        .stdout(predicate::str::contains("function helper()").not());
+
+    documu()
+        .args(["outline", "--all"])
+        .current_dir(project.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("function helper()"));
 }

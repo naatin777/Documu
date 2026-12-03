@@ -44,11 +44,11 @@ enum Commands {
         #[command(subcommand)]
         action: SkillsCommand,
     },
-    #[command(about = "Print the code outline (types, signatures, and tests)")]
+    #[command(about = "Print the code outline (types and signatures)")]
     Outline {
         #[arg(help = "Files or directories to outline (defaults to current directory)")]
         paths: Vec<PathBuf>,
-        #[arg(long, help = "Include private items")]
+        #[arg(long, help = "Include private declarations")]
         all: bool,
     },
 }
@@ -91,7 +91,7 @@ impl Commands {
                 let scope = if all {
                     OutlineScope::All
                 } else {
-                    OutlineScope::PublicAndTests
+                    OutlineScope::Public
                 };
                 outline::run(&paths, scope)?;
                 Ok(ExitCode::SUCCESS)

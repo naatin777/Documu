@@ -22,7 +22,7 @@ terms:
   - term: skills
     definition: 同梱されたskillをプロジェクトに書き出すdocumuのサブコマンド。installは既存のファイルを上書きせず、updateは上書きを利用者が明示的に指示する操作として上書きする。
   - term: outline
-    definition: コードから型・シグネチャ・テストなどの輪郭を抽出して表示するdocumuのサブコマンド。
+    definition: コードから型やシグネチャなどの輪郭を抽出して表示するdocumuのサブコマンド。
   - term: documu.yml
     definition: documuの設定ファイル。docsの置き場所を定める。
   - term: skill
