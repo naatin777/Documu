@@ -5,6 +5,7 @@ pub(super) enum SyntaxRole {
     Keyword,
     Function,
     Type,
+    Constant,
     Literal,
     Annotation,
     Punctuation,

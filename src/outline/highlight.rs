@@ -11,6 +11,10 @@ const TYPESCRIPT_EXTRA_QUERY: &str = r#"
   "const"
   "let"
   "var"
+  "async"
+  "await"
+  "static"
+  "extends"
 ] @keyword
 
 (function_declaration name: (identifier) @function)
@@ -19,6 +23,29 @@ const TYPESCRIPT_EXTRA_QUERY: &str = r#"
 (method_signature name: (property_identifier) @function)
 (call_expression function: (identifier) @function)
 (decorator) @annotation
+
+[
+  (string)
+  (template_string)
+] @string
+
+(number) @number
+(regex) @string.regex
+(comment) @comment
+
+[
+  (true)
+  (false)
+  (null)
+  (undefined)
+] @constant.builtin
+
+(enum_assignment name: (property_identifier) @constant)
+
+[
+  "="
+  "=>"
+] @operator
 
 [
   "("
@@ -79,6 +106,7 @@ const PYTHON_EXTRA_QUERY: &str = r#"
 "#;
 
 const RUST_EXTRA_QUERY: &str = r#"
+(enum_variant name: (identifier) @constant)
 "->" @operator
 "#;
 
@@ -342,7 +370,7 @@ fn capture_role(capture_name: &str) -> Option<(SyntaxRole, u8)> {
         return Some((SyntaxRole::Type, 50));
     }
     if capture_name.starts_with("constant") && !capture_name.starts_with("constant.builtin") {
-        return Some((SyntaxRole::Type, 45));
+        return Some((SyntaxRole::Constant, 45));
     }
     if capture_name.starts_with("string")
         || capture_name.starts_with("character")
@@ -533,6 +561,26 @@ mod tests {
             output.push(declaration);
             flatten_declarations(&declaration.members, output);
         }
+    }
+
+    #[test]
+    fn enum_members_and_literals_keep_distinct_roles() {
+        let source = r#"
+export enum Role {
+    Admin = "admin",
+}
+"#;
+        let mut declarations = SourceLanguage::TypeScript.extract(source, OutlineScope::Public);
+        highlight_declarations(&mut declarations, source, SourceLanguage::TypeScript);
+        let member = &declarations[0].members[0];
+        assert!(has_span(member, "Admin", SyntaxRole::Constant));
+        assert!(has_span(member, "\"admin\"", SyntaxRole::Literal));
+    }
+
+    fn has_span(declaration: &Declaration, text: &str, role: SyntaxRole) -> bool {
+        declaration.signature.spans().iter().any(|span| {
+            span.role == role && &declaration.signature.text()[span.range.clone()] == text
+        })
     }
 
     #[test]

@@ -37,6 +37,7 @@ impl AnsiStyle {
             SyntaxRole::Keyword => Self::Magenta,
             SyntaxRole::Function => Self::BoldBlue,
             SyntaxRole::Type => Self::Yellow,
+            SyntaxRole::Constant => Self::Yellow,
             SyntaxRole::Literal => Self::Green,
             SyntaxRole::Annotation => Self::Cyan,
             SyntaxRole::Punctuation => Self::Dim,
