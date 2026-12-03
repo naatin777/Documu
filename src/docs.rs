@@ -1,3 +1,4 @@
+use crate::error::{Error, Result};
 use serde_json::Value;
 use std::fs::{self, OpenOptions};
 use std::io;
@@ -14,8 +15,8 @@ pub const ADR_SCHEMA_YAML: &str = include_str!("../schemas/adr.schema.yaml");
 pub const GOALS_SCHEMA_YAML: &str = include_str!("../schemas/goals.schema.yaml");
 pub const REQUIREMENTS_SCHEMA_YAML: &str = include_str!("../schemas/requirements.schema.yaml");
 
-pub type SemanticValidate = fn(&Value) -> io::Result<()>;
-pub type CollectionValidate = fn(&[(PathBuf, Value)]) -> io::Result<()>;
+pub type SemanticValidate = fn(&Value) -> Result<()>;
+pub type CollectionValidate = fn(&[(PathBuf, Value)]) -> Result<()>;
 
 #[derive(Clone, Copy)]
 pub enum DocumentLocation {
@@ -63,7 +64,7 @@ pub const DOCUMENT_TYPES: [DocumentType; 5] = [
     },
 ];
 
-pub fn create_docs_scaffold(project_dir: &Path, docs_dir: &Path) -> io::Result<()> {
+pub fn create_docs_scaffold(project_dir: &Path, docs_dir: &Path) -> Result<()> {
     let dir = project_dir.join(docs_dir);
     fs::create_dir_all(&dir)?;
     for document in DOCUMENT_TYPES {
@@ -79,7 +80,7 @@ pub fn create_docs_scaffold(project_dir: &Path, docs_dir: &Path) -> io::Result<(
     Ok(())
 }
 
-fn create_empty_file(path: &Path) -> io::Result<()> {
+fn create_empty_file(path: &Path) -> Result<()> {
     let name = path
         .file_name()
         .map(|name| name.to_string_lossy().into_owned())
@@ -91,12 +92,9 @@ fn create_empty_file(path: &Path) -> io::Result<()> {
         .map(|_| ())
         .map_err(|error| {
             if error.kind() == io::ErrorKind::AlreadyExists {
-                io::Error::new(
-                    io::ErrorKind::AlreadyExists,
-                    format!("{name} already exists"),
-                )
+                Error::AlreadyExists(format!("{name} already exists"))
             } else {
-                error
+                Error::Io(error)
             }
         })
 }
@@ -149,7 +147,7 @@ mod tests {
 
         let error = create_docs_scaffold(dir.path(), Path::new("docs")).unwrap_err();
 
-        assert_eq!(error.kind(), io::ErrorKind::AlreadyExists);
+        assert!(matches!(error, Error::AlreadyExists(_)));
         assert_eq!(fs::read_to_string(&path).unwrap(), "existing");
     }
 }

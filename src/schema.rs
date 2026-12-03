@@ -1,3 +1,4 @@
+use crate::error::Result;
 use crate::docs::{
     ADR_SCHEMA_YAML, GLOSSARY_SCHEMA_YAML, GOALS_SCHEMA_YAML, PURPOSE_SCHEMA_YAML,
     REQUIREMENTS_SCHEMA_YAML,
@@ -31,11 +32,12 @@ impl SchemaType {
     }
 }
 
-pub fn write(schema_type: SchemaType, writer: &mut impl Write) -> io::Result<()> {
-    writer.write_all(schema_type.yaml().as_bytes())
+pub fn write(schema_type: SchemaType, writer: &mut impl Write) -> Result<()> {
+    writer.write_all(schema_type.yaml().as_bytes())?;
+    Ok(())
 }
 
-pub fn run(schema_type: SchemaType) -> io::Result<()> {
+pub fn run(schema_type: SchemaType) -> Result<()> {
     write(schema_type, &mut io::stdout().lock())
 }
 

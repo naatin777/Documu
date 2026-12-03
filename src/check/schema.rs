@@ -1,12 +1,13 @@
+use crate::error::{Error, Result};
 use crate::docs::{DocumentType, SemanticValidate};
 use serde_json::Value;
 use std::fs;
 use std::io;
 use std::path::{Path, PathBuf};
 
-pub(crate) fn yaml_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
+pub(crate) fn yaml_files(dir: &Path) -> Result<Vec<PathBuf>> {
     let mut paths = fs::read_dir(dir)?
-        .collect::<Result<Vec<_>, _>>()?
+        .collect::<std::io::Result<Vec<_>>>()?
         .into_iter()
         .map(|entry| entry.path())
         .filter(|path| path.extension().is_some_and(|ext| ext == "yml"))
@@ -15,28 +16,21 @@ pub(crate) fn yaml_files(dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(paths)
 }
 
-pub(crate) fn validate_file(path: &Path, document: &DocumentType) -> io::Result<Value> {
+pub(crate) fn validate_file(path: &Path, document: &DocumentType) -> Result<Value> {
     let content = fs::read_to_string(path).map_err(|error| {
         if error.kind() == io::ErrorKind::NotFound {
-            io::Error::new(
-                io::ErrorKind::NotFound,
-                format!("{} not found", path.display()),
-            )
+            Error::Invalid(format!("{} not found", path.display()))
         } else {
-            error
+            Error::Io(error)
         }
     })?;
     if content.trim().is_empty() {
-        return Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            format!("{} is empty", path.display()),
+        return Err(Error::Invalid(format!("{} is empty", path.display()),
         ));
     }
     let instance = validate_content(&content, document.schema_yaml, document.semantic_validate)
         .map_err(|error| {
-            io::Error::new(
-                error.kind(),
-                format!("{} is invalid\n{}", path.display(), error),
+            Error::Invalid(format!("{} is invalid\n{}", path.display(), error),
             )
         })?;
     Ok(instance)
@@ -46,7 +40,7 @@ pub(crate) fn validate_content(
     content: &str,
     schema_yaml: &str,
     semantic_validate: Option<SemanticValidate>,
-) -> io::Result<Value> {
+) -> Result<Value> {
     let instance = validate_document(content, schema_yaml)?;
     if let Some(validate) = semantic_validate {
         validate(&instance)?;
@@ -54,11 +48,11 @@ pub(crate) fn validate_content(
     Ok(instance)
 }
 
-pub(crate) fn validate_document(content: &str, schema_yaml: &str) -> io::Result<Value> {
+pub(crate) fn validate_document(content: &str, schema_yaml: &str) -> Result<Value> {
     let instance: Value = parse_yaml(content)?;
     let schema: Value = parse_yaml(schema_yaml)?;
     let validator = jsonschema::validator_for(&schema)
-        .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error.to_string()))?;
+        .map_err(|error| Error::Invalid(error.to_string()))?;
 
     let errors = validator
         .iter_errors(&instance)
@@ -74,14 +68,12 @@ pub(crate) fn validate_document(content: &str, schema_yaml: &str) -> io::Result<
     if errors.is_empty() {
         Ok(instance)
     } else {
-        Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            errors.join("\n"),
+        Err(Error::Invalid(errors.join("\n"),
         ))
     }
 }
 
-pub(crate) fn parse_yaml(content: &str) -> io::Result<Value> {
+pub(crate) fn parse_yaml(content: &str) -> Result<Value> {
     serde_saphyr::from_str_with_options(
         content,
         serde_saphyr::options! {
@@ -89,7 +81,7 @@ pub(crate) fn parse_yaml(content: &str) -> io::Result<Value> {
             underscored_numbers_as_strings: true,
         },
     )
-    .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+    .map_err(|error| Error::Invalid(error.to_string()))
 }
 
 #[cfg(test)]
@@ -111,23 +103,23 @@ mod tests {
 
     const VALID_GOAL: &str = "version: 1\nstatement: Invalid references are detected\nrefines:\n  - purpose\nresponsibility: software\n";
 
-    fn validate_purpose(content: &str) -> io::Result<()> {
+    fn validate_purpose(content: &str) -> Result<()> {
         validate_content(content, PURPOSE_SCHEMA_YAML, None).map(|_| ())
     }
 
-    fn validate_glossary(content: &str) -> io::Result<()> {
+    fn validate_glossary(content: &str) -> Result<()> {
         validate_content(content, GLOSSARY_SCHEMA_YAML, Some(validate_uniqueness)).map(|_| ())
     }
 
-    fn validate_adr(content: &str) -> io::Result<()> {
+    fn validate_adr(content: &str) -> Result<()> {
         validate_content(content, ADR_SCHEMA_YAML, None).map(|_| ())
     }
 
-    fn validate_goal(content: &str) -> io::Result<()> {
+    fn validate_goal(content: &str) -> Result<()> {
         validate_content(content, GOALS_SCHEMA_YAML, None).map(|_| ())
     }
 
-    fn validate_requirement(content: &str) -> io::Result<()> {
+    fn validate_requirement(content: &str) -> Result<()> {
         validate_content(content, REQUIREMENTS_SCHEMA_YAML, None).map(|_| ())
     }
 

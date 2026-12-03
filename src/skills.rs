@@ -1,5 +1,6 @@
+use crate::error::{Error, Result};
 use std::fs::{self, OpenOptions};
-use std::io::{self, Write};
+use std::io::Write;
 use std::path::{Path, PathBuf};
 
 pub struct BundledSkill {
@@ -28,7 +29,7 @@ fn install_path(skill: &BundledSkill) -> PathBuf {
     Path::new(SKILLS_DIR).join(skill.name).join("SKILL.md")
 }
 
-pub fn install(project_dir: &Path) -> io::Result<Vec<PathBuf>> {
+pub fn install(project_dir: &Path) -> Result<Vec<PathBuf>> {
     let existing: Vec<PathBuf> = BUNDLED_SKILLS
         .iter()
         .map(install_path)
@@ -40,9 +41,7 @@ pub fn install(project_dir: &Path) -> io::Result<Vec<PathBuf>> {
             .map(|path| path.display().to_string())
             .collect::<Vec<_>>()
             .join(", ");
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            format!("files already exist: {names}"),
+        return Err(Error::AlreadyExists(format!("files already exist: {names}"),
         ));
     }
     let mut written = Vec::new();
@@ -62,7 +61,7 @@ pub fn install(project_dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(written)
 }
 
-pub fn update(project_dir: &Path) -> io::Result<Vec<PathBuf>> {
+pub fn update(project_dir: &Path) -> Result<Vec<PathBuf>> {
     let mut written = Vec::new();
     for skill in &BUNDLED_SKILLS {
         let relative = install_path(skill);
@@ -76,7 +75,7 @@ pub fn update(project_dir: &Path) -> io::Result<Vec<PathBuf>> {
     Ok(written)
 }
 
-pub fn run_install() -> io::Result<()> {
+pub fn run_install() -> Result<()> {
     let project_dir = std::env::current_dir()?;
     for path in install(&project_dir)? {
         println!("Created {}", path.display());
@@ -84,7 +83,7 @@ pub fn run_install() -> io::Result<()> {
     Ok(())
 }
 
-pub fn run_update() -> io::Result<()> {
+pub fn run_update() -> Result<()> {
     let project_dir = std::env::current_dir()?;
     for path in update(&project_dir)? {
         println!("Updated {}", path.display());

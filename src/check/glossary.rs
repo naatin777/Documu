@@ -1,9 +1,9 @@
+use crate::error::{Error, Result};
 use jsonschema::paths::Location;
 use serde_json::Value;
 use std::collections::BTreeMap;
-use std::io;
 
-pub(crate) fn validate_uniqueness(instance: &Value) -> io::Result<()> {
+pub(crate) fn validate_uniqueness(instance: &Value) -> Result<()> {
     let Some(terms) = instance.get("terms").and_then(Value::as_array) else {
         return Ok(());
     };
@@ -21,9 +21,7 @@ pub(crate) fn validate_uniqueness(instance: &Value) -> io::Result<()> {
     if errors.is_empty() {
         Ok(())
     } else {
-        Err(io::Error::new(
-            io::ErrorKind::InvalidData,
-            errors.join("\n"),
+        Err(Error::Invalid(errors.join("\n"),
         ))
     }
 }
@@ -57,9 +55,8 @@ mod tests {
     use super::*;
     use crate::check::schema::validate_content;
     use crate::docs::GLOSSARY_SCHEMA_YAML;
-    use std::io;
 
-    fn validate_glossary(content: &str) -> io::Result<()> {
+    fn validate_glossary(content: &str) -> Result<()> {
         validate_content(content, GLOSSARY_SCHEMA_YAML, Some(validate_uniqueness)).map(|_| ())
     }
 

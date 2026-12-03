@@ -1,4 +1,5 @@
 mod check;
+mod error;
 mod config;
 mod docs;
 mod id;
@@ -52,7 +53,7 @@ enum SkillsCommand {
 }
 
 impl Commands {
-    fn run(self) -> std::io::Result<()> {
+    fn run(self) -> error::Result<()> {
         match self {
             Commands::Init { docs_dir } => init::run(std::path::Path::new(&docs_dir)),
             Commands::Check => check::run(),

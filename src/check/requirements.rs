@@ -1,10 +1,10 @@
+use crate::error::Result;
 use super::goals::GoalGraph;
 use super::{file_id, invalid_data_errors, parse_instance};
 use crate::id::{GoalId, RequirementId};
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeSet;
-use std::io;
 use std::path::PathBuf;
 
 #[derive(Deserialize)]
@@ -12,7 +12,7 @@ struct Requirement {
     realizes: Vec<String>,
 }
 
-pub(crate) fn validate_files(instances: &[(PathBuf, Value)]) -> io::Result<()> {
+pub(crate) fn validate_files(instances: &[(PathBuf, Value)]) -> Result<()> {
     let errors = instances
         .iter()
         .filter_map(|(path, _)| {
@@ -32,7 +32,7 @@ pub(crate) fn validate_files(instances: &[(PathBuf, Value)]) -> io::Result<()> {
 pub(crate) fn validate_links(
     requirements: &[(PathBuf, Value)],
     graph: &GoalGraph,
-) -> io::Result<()> {
+) -> Result<()> {
     let mut errors = Vec::new();
     for (path, instance) in requirements {
         let id = file_id(path);

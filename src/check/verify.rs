@@ -1,13 +1,13 @@
+use crate::error::Result;
 use super::invalid_data_errors;
 use crate::id::RequirementId;
 use crate::verify_scan::VerifyReference;
 use std::collections::BTreeSet;
-use std::io;
 
 pub(crate) fn validate_references(
     requirement_ids: &BTreeSet<RequirementId>,
     references: &[VerifyReference],
-) -> io::Result<()> {
+) -> Result<()> {
     let mut errors = Vec::new();
     for reference in references {
         if !requirement_ids.contains(&reference.requirement_id) {

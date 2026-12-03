@@ -1,9 +1,9 @@
+use crate::error::Result;
 use super::{file_id, invalid_data_errors, parse_instance};
 use crate::id::GoalId;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
-use std::io;
 use std::path::PathBuf;
 
 #[derive(Deserialize)]
@@ -33,7 +33,7 @@ pub(crate) struct GoalGraph {
 }
 
 impl GoalGraph {
-    pub(crate) fn build(instances: &[(PathBuf, Value)]) -> io::Result<Self> {
+    pub(crate) fn build(instances: &[(PathBuf, Value)]) -> Result<Self> {
         let mut goals = BTreeMap::new();
         for (path, instance) in instances {
             let goal = parse_instance::<Goal>(instance)?;
@@ -57,7 +57,7 @@ impl GoalGraph {
     }
 }
 
-pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> io::Result<()> {
+pub(crate) fn validate(instances: &[(PathBuf, Value)]) -> Result<()> {
     let mut errors = Vec::new();
     for (path, _) in instances {
         if GoalId::parse(&file_id(path)).is_none() {

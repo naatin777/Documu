@@ -1,9 +1,9 @@
+use crate::error::{Error, Result};
 use crate::config::{CONFIG_FILE_NAME, Config, create_file};
 use crate::docs::{DOCUMENT_TYPES, DocumentLocation, create_docs_scaffold};
-use std::io;
 use std::path::{Path, PathBuf};
 
-pub fn run(docs_dir: &Path) -> io::Result<()> {
+pub fn run(docs_dir: &Path) -> Result<()> {
     let project_dir = std::env::current_dir()?;
     let existing = existing_files_written_by_init(&project_dir, docs_dir);
     if !existing.is_empty() {
@@ -12,9 +12,7 @@ pub fn run(docs_dir: &Path) -> io::Result<()> {
             .map(|path| path.display().to_string())
             .collect::<Vec<_>>()
             .join(", ");
-        return Err(io::Error::new(
-            io::ErrorKind::AlreadyExists,
-            format!("files already exist: {file_list}"),
+        return Err(Error::AlreadyExists(format!("files already exist: {file_list}"),
         ));
     }
     create_file(

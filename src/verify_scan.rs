@@ -1,8 +1,8 @@
+use crate::error::Result;
 use crate::config::VerifyTarget;
 use crate::id::RequirementId;
 use std::collections::BTreeMap;
 use std::fs;
-use std::io;
 use std::path::{Path, PathBuf};
 use tree_sitter::{Language as Grammar, Node, Parser};
 
@@ -70,7 +70,7 @@ pub fn has_scan_targets(verify: &BTreeMap<String, VerifyTarget>) -> bool {
 pub fn scan_project(
     project_dir: &Path,
     verify: &BTreeMap<String, VerifyTarget>,
-) -> io::Result<Vec<VerifyReference>> {
+) -> Result<Vec<VerifyReference>> {
     let mut references = Vec::new();
     for (key, target) in verify {
         let Some(language) = Language::from_key(key) else {
@@ -91,7 +91,7 @@ pub fn scan_project(
     Ok(references)
 }
 
-fn source_files(dir: &Path, language: &Language) -> io::Result<Vec<PathBuf>> {
+fn source_files(dir: &Path, language: &Language) -> Result<Vec<PathBuf>> {
     let mut paths = Vec::new();
     collect_source_files(dir, language, &mut paths)?;
     paths.sort();
@@ -102,7 +102,7 @@ fn collect_source_files(
     dir: &Path,
     language: &Language,
     paths: &mut Vec<PathBuf>,
-) -> io::Result<()> {
+) -> Result<()> {
     for entry in fs::read_dir(dir)? {
         let path = entry?.path();
         if path.is_dir() {
