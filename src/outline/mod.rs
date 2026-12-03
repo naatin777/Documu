@@ -1,21 +1,87 @@
+mod files;
+mod format;
 mod rust;
+mod typescript;
 
 use crate::error::Result;
+use ast_grep_core::Node;
+use ast_grep_core::source::Doc;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
-
-const IGNORED_DIR_NAMES: [&str; 6] = ["target", "node_modules", "dist", "build", ".git", ".venv"];
+use typescript::TypeScriptDialect;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OutlineScope {
-    PublicAndTests,
+    Public,
     All,
 }
 
+#[derive(Debug, Eq, PartialEq)]
+pub struct Declaration {
+    pub signature: String,
+    pub members: Vec<Declaration>,
+}
+
+impl Declaration {
+    pub(super) fn single(signature: impl Into<String>) -> Self {
+        Self {
+            signature: signature.into(),
+            members: Vec::new(),
+        }
+    }
+
+    pub(super) fn block(header: impl Into<String>, members: Vec<Declaration>) -> Self {
+        let header = header.into();
+        if members.is_empty() {
+            Self::single(format!("{header} {{}}"))
+        } else {
+            Self {
+                signature: header,
+                members,
+            }
+        }
+    }
+}
+
+#[derive(Debug, Eq, PartialEq)]
 pub struct FileOutline {
     pub path: PathBuf,
-    pub declarations: Vec<String>,
+    pub declarations: Vec<Declaration>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub(super) enum SourceLanguage {
+    Rust,
+    TypeScript,
+    Tsx,
+}
+
+impl SourceLanguage {
+    pub(super) fn from_path(path: &Path) -> Option<Self> {
+        match path.extension().and_then(|ext| ext.to_str()) {
+            Some("rs") => Some(Self::Rust),
+            Some("ts" | "mts" | "cts") => Some(Self::TypeScript),
+            Some("tsx") => Some(Self::Tsx),
+            _ => None,
+        }
+    }
+
+    fn extract(self, source: &str, scope: OutlineScope) -> Vec<Declaration> {
+        match self {
+            Self::Rust => rust::extract(source, scope),
+            Self::TypeScript => typescript::extract(source, scope, TypeScriptDialect::TypeScript),
+            Self::Tsx => typescript::extract(source, scope, TypeScriptDialect::Tsx),
+        }
+    }
+}
+
+pub(super) fn header_before_body<D: Doc>(node: &Node<D>, source: &str) -> String {
+    let header = match node.field("body") {
+        Some(body) => &source[node.range().start..body.range().start],
+        None => &source[node.range()],
+    };
+    format::normalize_declaration(header)
 }
 
 pub fn run(paths: &[PathBuf], scope: OutlineScope) -> Result<()> {
@@ -26,7 +92,9 @@ pub fn run(paths: &[PathBuf], scope: OutlineScope) -> Result<()> {
         paths.to_vec()
     };
     let outlines = collect(&project_dir, &targets, scope)?;
-    write(&outlines, &mut io::stdout().lock())
+    let text = format::render_text(&outlines);
+    io::stdout().lock().write_all(text.as_bytes())?;
+    Ok(())
 }
 
 pub fn collect(
@@ -34,16 +102,18 @@ pub fn collect(
     paths: &[PathBuf],
     scope: OutlineScope,
 ) -> Result<Vec<FileOutline>> {
-    let files = collect_source_files(project_dir, paths)?;
+    let source_files = files::collect_source_files(project_dir, paths)?;
     let mut outlines = Vec::new();
-    for file in files {
-        let declarations = extract_file(&file, scope)?;
+    for file in source_files {
+        let source = fs::read_to_string(&file.path)?;
+        let declarations = file.language.extract(&source, scope);
         if declarations.is_empty() {
             continue;
         }
         let display_path = file
+            .path
             .strip_prefix(project_dir)
-            .unwrap_or(&file)
+            .unwrap_or(&file.path)
             .to_path_buf();
         outlines.push(FileOutline {
             path: display_path,
@@ -53,91 +123,26 @@ pub fn collect(
     Ok(outlines)
 }
 
-pub fn write(outlines: &[FileOutline], writer: &mut impl Write) -> Result<()> {
-    for (index, outline) in outlines.iter().enumerate() {
-        if index > 0 {
-            writeln!(writer)?;
-        }
-        writeln!(writer, "// {}", outline.path.display())?;
-        for declaration in &outline.declarations {
-            writeln!(writer, "{declaration}")?;
-        }
-    }
-    Ok(())
-}
-
-fn extract_file(path: &Path, scope: OutlineScope) -> Result<Vec<String>> {
-    let Some(extension) = path.extension().and_then(|ext| ext.to_str()) else {
-        return Ok(Vec::new());
-    };
-    match extension {
-        "rs" => {
-            let source = fs::read_to_string(path)?;
-            Ok(rust::extract(&source, scope))
-        }
-        _ => Ok(Vec::new()),
-    }
-}
-
-fn collect_source_files(project_dir: &Path, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
-    let mut files = Vec::new();
-    for path in paths {
-        let target = if path.is_absolute() {
-            path.clone()
-        } else {
-            project_dir.join(path)
-        };
-        if target.is_dir() {
-            walk_dir(&target, &mut files)?;
-        } else {
-            fs::metadata(&target)?;
-            files.push(target);
-        }
-    }
-    files.sort();
-    files.dedup();
-    Ok(files)
-}
-
-fn walk_dir(dir: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
-    for entry in fs::read_dir(dir)? {
-        let path = entry?.path();
-        if path.is_dir() {
-            if should_skip_dir(&path) {
-                continue;
-            }
-            walk_dir(&path, files)?;
-        } else if is_supported_file(&path) {
-            files.push(path);
-        }
-    }
-    Ok(())
-}
-
-fn should_skip_dir(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with('.') || IGNORED_DIR_NAMES.contains(&name))
-}
-
-fn is_supported_file(path: &Path) -> bool {
-    matches!(path.extension().and_then(|ext| ext.to_str()), Some("rs"))
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn collects_outlines_from_directory_skipping_target() {
+    fn collects_outlines_respecting_gitignore() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("src");
         let target = dir.path().join("target");
         fs::create_dir_all(&src).unwrap();
         fs::create_dir_all(&target).unwrap();
+        fs::write(dir.path().join(".gitignore"), "target/\n").unwrap();
         fs::write(
             src.join("lib.rs"),
             "pub fn greet(name: &str) -> String { name.into() }\n",
+        )
+        .unwrap();
+        fs::write(
+            src.join("app.ts"),
+            "export function greet(name: string): string { return name; }\n",
         )
         .unwrap();
         fs::write(target.join("gen.rs"), "pub fn ignored() {}\n").unwrap();
@@ -145,37 +150,22 @@ mod tests {
         let outlines = collect(
             dir.path(),
             &[dir.path().to_path_buf()],
-            OutlineScope::PublicAndTests,
+            OutlineScope::Public,
         )
         .unwrap();
 
-        assert_eq!(outlines.len(), 1);
-        assert_eq!(outlines[0].path, PathBuf::from("src/lib.rs"));
+        assert_eq!(outlines.len(), 2);
+        assert_eq!(outlines[0].path, PathBuf::from("src/app.ts"));
         assert_eq!(
             outlines[0].declarations,
-            vec!["pub fn greet(name: &str) -> String"]
+            vec![Declaration::single(
+                "export function greet(name: string): string"
+            )]
         );
-    }
-
-    #[test]
-    fn writes_formatted_outlines() {
-        let outlines = vec![
-            FileOutline {
-                path: PathBuf::from("src/a.rs"),
-                declarations: vec!["pub fn a()".to_string()],
-            },
-            FileOutline {
-                path: PathBuf::from("src/b.rs"),
-                declarations: vec!["pub fn b()".to_string()],
-            },
-        ];
-        let mut output = Vec::new();
-
-        write(&outlines, &mut output).unwrap();
-
+        assert_eq!(outlines[1].path, PathBuf::from("src/lib.rs"));
         assert_eq!(
-            String::from_utf8(output).unwrap(),
-            "// src/a.rs\npub fn a()\n\n// src/b.rs\npub fn b()\n"
+            outlines[1].declarations,
+            vec![Declaration::single("pub fn greet(name: &str) -> String")]
         );
     }
 }
