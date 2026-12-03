@@ -20,7 +20,7 @@ pub fn run() -> Result<bool> {
     let mut violations = Vec::new();
     let clean_dirs = validate_documents(&docs_dir, &mut violations)?;
     validate_requirement_goal_links(&clean_dirs, &mut violations);
-    validate_verify_scan(&project_dir, &config.verify, &clean_dirs, &mut violations);
+    validate_verify_scan(&project_dir, &config.verify, &clean_dirs, &mut violations)?;
     let clean = violations.is_empty();
     if !clean {
         let message = violations
@@ -95,7 +95,7 @@ fn validate_verify_scan(
     verify_config: &BTreeMap<String, crate::config::VerifyTarget>,
     clean_dirs: &CleanDocuments,
     violations: &mut Vec<Violation>,
-) {
+) -> Result<()> {
     for message in crate::verify_scan::scan_target_errors(project_dir, verify_config) {
         violations.push(Violation::new(message));
     }
@@ -106,13 +106,10 @@ fn validate_verify_scan(
             .iter()
             .filter_map(|(path, _)| RequirementId::parse(&file_id(path)))
             .collect();
-        match crate::verify_scan::scan_project(project_dir, verify_config) {
-            Ok(references) => {
-                violations.extend(verify::validate_references(&ids, &references));
-            }
-            Err(error) => violations.push(Violation::new(error.to_string())),
-        }
+        let references = crate::verify_scan::scan_project(project_dir, verify_config)?;
+        violations.extend(verify::validate_references(&ids, &references));
     }
+    Ok(())
 }
 
 pub(super) fn file_id(path: &Path) -> String {
