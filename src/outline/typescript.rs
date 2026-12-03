@@ -1,5 +1,5 @@
-use super::OutlineScope;
-use super::format::{format_block, normalize_declaration};
+use super::format::normalize_declaration;
+use super::{Declaration, OutlineScope, header_before_body};
 use ast_grep_core::Node;
 use ast_grep_core::source::Doc;
 use ast_grep_language::{LanguageExt, SupportLang};
@@ -64,172 +64,257 @@ impl VariableKeyword {
     }
 }
 
+struct TypeScriptExtractor<'a> {
+    source: &'a str,
+    scope: OutlineScope,
+}
+
 pub(super) fn extract(
     source: &str,
     scope: OutlineScope,
     dialect: TypeScriptDialect,
-) -> Vec<String> {
+) -> Vec<Declaration> {
     let grep = dialect.support_lang().ast_grep(source);
-    extract_declarations_in(&grep.root(), source, scope)
+    let extractor = TypeScriptExtractor { source, scope };
+    extractor.extract_declarations_in(&grep.root())
 }
 
-fn extract_declarations_in<D: Doc>(
-    parent: &Node<D>,
-    source: &str,
-    scope: OutlineScope,
-) -> Vec<String> {
-    let mut declarations = Vec::new();
-    for child in parent.children() {
-        match child.kind().as_ref() {
-            "export_statement" => {
-                declarations.extend(extract_export(&child, source, scope));
+impl TypeScriptExtractor<'_> {
+    fn extract_declarations_in<D: Doc>(&self, parent: &Node<D>) -> Vec<Declaration> {
+        let mut declarations = Vec::new();
+        for child in parent.children() {
+            match child.kind().as_ref() {
+                "export_statement" => {
+                    declarations.extend(self.extract_export(&child));
+                }
+                _ if self.scope == OutlineScope::All => {
+                    declarations.extend(self.extract_declaration(&child, ExportModifier::Local));
+                }
+                _ => {}
             }
-            _ if scope == OutlineScope::All => {
-                declarations.extend(extract_declaration(
-                    &child,
-                    source,
-                    scope,
-                    ExportModifier::Local,
-                ));
+        }
+        declarations
+    }
+
+    fn extract_export<D: Doc>(&self, node: &Node<D>) -> Vec<Declaration> {
+        let Some(declaration) = node.field("declaration") else {
+            let text = normalize_declaration(node.text().as_ref());
+            return vec![Declaration::single(text.trim_end_matches(';'))];
+        };
+        let prefix =
+            normalize_declaration(&self.source[node.range().start..declaration.range().start]);
+        self.extract_declaration(&declaration, ExportModifier::Exported(&prefix))
+    }
+
+    fn extract_declaration<D: Doc>(
+        &self,
+        node: &Node<D>,
+        export: ExportModifier,
+    ) -> Vec<Declaration> {
+        match node.kind().as_ref() {
+            "function_declaration" | "generator_function_declaration" => {
+                vec![Declaration::single(
+                    export.apply(&header_before_body(node, self.source)),
+                )]
             }
-            _ => {}
+            "function_signature" | "type_alias_declaration" => {
+                let text = normalize_declaration(node.text().as_ref());
+                vec![Declaration::single(
+                    export.apply(text.trim_end_matches(';')),
+                )]
+            }
+            "interface_declaration" => vec![self.extract_interface(node, export)],
+            "enum_declaration" => vec![self.extract_enum(node, export)],
+            "class_declaration" | "abstract_class_declaration" => {
+                vec![self.extract_class(node, export)]
+            }
+            "lexical_declaration" | "variable_declaration" => {
+                self.extract_variable_declarations(node, export)
+            }
+            "internal_module" | "module" => {
+                self.extract_namespace(node, export).into_iter().collect()
+            }
+            _ => Vec::new(),
         }
     }
-    declarations
-}
 
-fn extract_export<D: Doc>(node: &Node<D>, source: &str, scope: OutlineScope) -> Vec<String> {
-    let Some(declaration) = node.field("declaration") else {
-        let text = normalize_declaration(node.text().as_ref());
-        return vec![text.trim_end_matches(';').to_string()];
-    };
-    let prefix = normalize_declaration(&source[node.range().start..declaration.range().start]);
-    extract_declaration(
-        &declaration,
-        source,
-        scope,
-        ExportModifier::Exported(&prefix),
-    )
-}
-
-fn extract_declaration<D: Doc>(
-    node: &Node<D>,
-    source: &str,
-    scope: OutlineScope,
-    export: ExportModifier,
-) -> Vec<String> {
-    match node.kind().as_ref() {
-        "function_declaration" | "generator_function_declaration" => {
-            vec![export.apply(&format_function(node, source))]
-        }
-        "function_signature" => {
-            let sig = normalize_declaration(node.text().as_ref())
-                .trim_end_matches(';')
-                .to_string();
-            vec![export.apply(&sig)]
-        }
-        "type_alias_declaration" => {
-            let decl = normalize_declaration(node.text().as_ref())
-                .trim_end_matches(';')
-                .to_string();
-            vec![export.apply(&decl)]
-        }
-        "interface_declaration" => {
-            vec![export.apply(&format_interface(node, source))]
-        }
-        "enum_declaration" => {
-            vec![export.apply(&format_enum(node, source))]
-        }
-        "class_declaration" | "abstract_class_declaration" => {
-            vec![export.apply(&format_class(node, source, scope))]
-        }
-        "lexical_declaration" | "variable_declaration" => {
-            extract_variable_declarations(node, source, export)
-        }
-        "internal_module" | "module" => extract_namespace(node, source, scope, export)
-            .into_iter()
-            .collect(),
-        _ => Vec::new(),
+    fn extract_interface<D: Doc>(&self, node: &Node<D>, export: ExportModifier) -> Declaration {
+        let Some(body) = node.field("body") else {
+            return Declaration::single(
+                export.apply(&normalize_declaration(&self.source[node.range()])),
+            );
+        };
+        let header = export.apply(&header_before_body(node, self.source));
+        let members = body
+            .children()
+            .filter(|child| {
+                matches!(
+                    child.kind().as_ref(),
+                    "property_signature"
+                        | "method_signature"
+                        | "call_signature"
+                        | "construct_signature"
+                        | "index_signature"
+                )
+            })
+            .map(|member| {
+                let text = normalize_declaration(member.text().as_ref());
+                Declaration::single(text.trim_end_matches(';').trim_end_matches(','))
+            })
+            .collect();
+        Declaration::block(header, members)
     }
-}
 
-fn format_function<D: Doc>(node: &Node<D>, source: &str) -> String {
-    let header = match node.field("body") {
-        Some(body) => &source[node.range().start..body.range().start],
-        None => &source[node.range()],
-    };
-    normalize_declaration(header)
-}
+    fn extract_enum<D: Doc>(&self, node: &Node<D>, export: ExportModifier) -> Declaration {
+        let Some(body) = node.field("body") else {
+            return Declaration::single(
+                export.apply(&normalize_declaration(&self.source[node.range()])),
+            );
+        };
+        let header = export.apply(&header_before_body(node, self.source));
+        let members = body
+            .children()
+            .filter(|child| {
+                matches!(
+                    child.kind().as_ref(),
+                    "property_identifier" | "enum_assignment" | "string"
+                )
+            })
+            .map(|member| {
+                Declaration::single(format!(
+                    "{},",
+                    normalize_declaration(member.text().as_ref())
+                ))
+            })
+            .collect();
+        Declaration::block(header, members)
+    }
 
-fn format_interface<D: Doc>(node: &Node<D>, source: &str) -> String {
-    let Some(body) = node.field("body") else {
-        return normalize_declaration(&source[node.range()]);
-    };
-    let header = normalize_declaration(&source[node.range().start..body.range().start]);
-    let members: Vec<String> = body
-        .children()
-        .filter(|child| {
-            matches!(
-                child.kind().as_ref(),
-                "property_signature"
-                    | "method_signature"
-                    | "call_signature"
-                    | "construct_signature"
-                    | "index_signature"
-            )
-        })
-        .map(|member| {
-            normalize_declaration(member.text().as_ref())
-                .trim_end_matches(';')
-                .trim_end_matches(',')
-                .to_string()
-        })
-        .collect();
-    format_block(&header, &members)
-}
-
-fn format_enum<D: Doc>(node: &Node<D>, source: &str) -> String {
-    let Some(body) = node.field("body") else {
-        return normalize_declaration(&source[node.range()]);
-    };
-    let header = normalize_declaration(&source[node.range().start..body.range().start]);
-    let members: Vec<String> = body
-        .children()
-        .filter(|child| {
-            matches!(
-                child.kind().as_ref(),
-                "property_identifier" | "enum_assignment" | "string"
-            )
-        })
-        .map(|member| format!("{},", normalize_declaration(member.text().as_ref())))
-        .collect();
-    format_block(&header, &members)
-}
-
-fn format_class<D: Doc>(node: &Node<D>, source: &str, scope: OutlineScope) -> String {
-    let Some(body) = node.field("body") else {
-        return normalize_declaration(&source[node.range()]);
-    };
-    let header = normalize_declaration(&source[node.range().start..body.range().start]);
-    let mut members = Vec::new();
-    for child in body.children() {
-        if scope != OutlineScope::All && is_private_member(&child) {
-            continue;
-        }
-        match child.kind().as_ref() {
-            "method_definition" => members.push(format_function(&child, source)),
-            "abstract_method_signature" | "method_signature" => {
-                members.push(
-                    normalize_declaration(child.text().as_ref())
-                        .trim_end_matches(';')
-                        .to_string(),
-                );
+    fn extract_class<D: Doc>(&self, node: &Node<D>, export: ExportModifier) -> Declaration {
+        let Some(body) = node.field("body") else {
+            return Declaration::single(
+                export.apply(&normalize_declaration(&self.source[node.range()])),
+            );
+        };
+        let header = export.apply(&header_before_body(node, self.source));
+        let mut members = Vec::new();
+        for child in body.children() {
+            if self.scope != OutlineScope::All && is_private_member(&child) {
+                continue;
             }
-            "public_field_definition" => members.push(format_class_field(&child, source)),
-            _ => {}
+            match child.kind().as_ref() {
+                "method_definition" => {
+                    members.push(Declaration::single(header_before_body(&child, self.source)));
+                }
+                "abstract_method_signature" | "method_signature" => {
+                    let text = normalize_declaration(child.text().as_ref());
+                    members.push(Declaration::single(text.trim_end_matches(';')));
+                }
+                "public_field_definition" => {
+                    members.push(self.extract_class_field(&child));
+                }
+                _ => {}
+            }
         }
+        Declaration::block(header, members)
     }
-    format_block(&header, &members)
+
+    fn extract_class_field<D: Doc>(&self, node: &Node<D>) -> Declaration {
+        let end = match node.field("value") {
+            Some(value) => {
+                self.source[node.range().start..value.range().start]
+                    .trim_end()
+                    .trim_end_matches('=')
+                    .trim_end()
+                    .len()
+                    + node.range().start
+            }
+            None => node.range().end,
+        };
+        let text = normalize_declaration(&self.source[node.range().start..end]);
+        Declaration::single(text.trim_end_matches(';'))
+    }
+
+    fn extract_variable_declarations<D: Doc>(
+        &self,
+        node: &Node<D>,
+        export: ExportModifier,
+    ) -> Vec<Declaration> {
+        let keyword = node
+            .children()
+            .find_map(|child| VariableKeyword::from_text(child.text().as_ref()))
+            .unwrap_or(VariableKeyword::Const);
+        let mut declarations = Vec::new();
+        for child in node.children() {
+            if child.kind() != "variable_declarator" {
+                continue;
+            }
+            if let Some(declaration) = self.extract_variable_declarator(&child, export, keyword) {
+                declarations.push(declaration);
+            }
+        }
+        declarations
+    }
+
+    fn extract_variable_declarator<D: Doc>(
+        &self,
+        declarator: &Node<D>,
+        export: ExportModifier,
+        keyword: VariableKeyword,
+    ) -> Option<Declaration> {
+        let name_node = declarator.field("name")?;
+        let name_and_type_end = declarator
+            .field("type")
+            .map(|ty| ty.range().end)
+            .unwrap_or_else(|| name_node.range().end);
+        let lhs = normalize_declaration(&self.source[declarator.range().start..name_and_type_end]);
+        let body = match declarator.field("value") {
+            None => format!("{} {lhs}", keyword.as_str()),
+            Some(value) => match value.kind().as_ref() {
+                "arrow_function" => {
+                    let sig = self.format_arrow_function_signature(&value);
+                    format!("{} {lhs} = {sig}", keyword.as_str())
+                }
+                "function_expression" => {
+                    let sig = header_before_body(&value, self.source);
+                    format!("{} {lhs} = {sig}", keyword.as_str())
+                }
+                _ => {
+                    if export.is_exported() || declarator.field("type").is_some() {
+                        format!("{} {lhs}", keyword.as_str())
+                    } else {
+                        return None;
+                    }
+                }
+            },
+        };
+        Some(Declaration::single(export.apply(&body)))
+    }
+
+    fn format_arrow_function_signature<D: Doc>(&self, arrow: &Node<D>) -> String {
+        let header = match arrow.field("body") {
+            Some(body) => self.source[arrow.range().start..body.range().start]
+                .trim_end()
+                .trim_end_matches("=>")
+                .trim_end(),
+            None => &self.source[arrow.range()],
+        };
+        normalize_declaration(header)
+    }
+
+    fn extract_namespace<D: Doc>(
+        &self,
+        node: &Node<D>,
+        export: ExportModifier,
+    ) -> Option<Declaration> {
+        let body = node.field("body")?;
+        let members = self.extract_declarations_in(&body);
+        if members.is_empty() {
+            return None;
+        }
+        let header = export.apply(&header_before_body(node, self.source));
+        Some(Declaration::block(header, members))
+    }
 }
 
 fn is_private_member<D: Doc>(member: &Node<D>) -> bool {
@@ -237,105 +322,6 @@ fn is_private_member<D: Doc>(member: &Node<D>) -> bool {
         (child.kind() == "accessibility_modifier" && child.text() == "private")
             || child.kind() == "private_property_identifier"
     })
-}
-
-fn format_class_field<D: Doc>(node: &Node<D>, source: &str) -> String {
-    let end = match node.field("value") {
-        Some(value) => {
-            source[node.range().start..value.range().start]
-                .trim_end()
-                .trim_end_matches('=')
-                .trim_end()
-                .len()
-                + node.range().start
-        }
-        None => node.range().end,
-    };
-    normalize_declaration(&source[node.range().start..end])
-        .trim_end_matches(';')
-        .to_string()
-}
-
-fn extract_variable_declarations<D: Doc>(
-    node: &Node<D>,
-    source: &str,
-    export: ExportModifier,
-) -> Vec<String> {
-    let keyword = node
-        .children()
-        .find_map(|child| VariableKeyword::from_text(child.text().as_ref()))
-        .unwrap_or(VariableKeyword::Const);
-    let mut declarations = Vec::new();
-    for child in node.children() {
-        if child.kind() != "variable_declarator" {
-            continue;
-        }
-        if let Some(declaration) = extract_variable_declarator(&child, source, export, keyword) {
-            declarations.push(declaration);
-        }
-    }
-    declarations
-}
-
-fn extract_variable_declarator<D: Doc>(
-    declarator: &Node<D>,
-    source: &str,
-    export: ExportModifier,
-    keyword: VariableKeyword,
-) -> Option<String> {
-    let name_node = declarator.field("name")?;
-    let name_and_type_end = declarator
-        .field("type")
-        .map(|ty| ty.range().end)
-        .unwrap_or_else(|| name_node.range().end);
-    let lhs = normalize_declaration(&source[declarator.range().start..name_and_type_end]);
-    let body = match declarator.field("value") {
-        None => format!("{} {lhs}", keyword.as_str()),
-        Some(value) => match value.kind().as_ref() {
-            "arrow_function" => {
-                let sig = format_arrow_function_signature(&value, source);
-                format!("{} {lhs} = {sig}", keyword.as_str())
-            }
-            "function_expression" => {
-                let sig = format_function(&value, source);
-                format!("{} {lhs} = {sig}", keyword.as_str())
-            }
-            _ => {
-                if export.is_exported() || declarator.field("type").is_some() {
-                    format!("{} {lhs}", keyword.as_str())
-                } else {
-                    return None;
-                }
-            }
-        },
-    };
-    Some(export.apply(&body))
-}
-
-fn format_arrow_function_signature<D: Doc>(arrow: &Node<D>, source: &str) -> String {
-    let header = match arrow.field("body") {
-        Some(body) => source[arrow.range().start..body.range().start]
-            .trim_end()
-            .trim_end_matches("=>")
-            .trim_end(),
-        None => &source[arrow.range()],
-    };
-    normalize_declaration(header)
-}
-
-fn extract_namespace<D: Doc>(
-    node: &Node<D>,
-    source: &str,
-    scope: OutlineScope,
-    export: ExportModifier,
-) -> Option<String> {
-    let body = node.field("body")?;
-    let members = extract_declarations_in(&body, source, scope);
-    if members.is_empty() {
-        return None;
-    }
-    let header = normalize_declaration(&source[node.range().start..body.range().start]);
-    Some(format_block(&export.apply(&header), &members))
 }
 
 #[cfg(test)]
@@ -393,13 +379,36 @@ function internalHelper(x: number): number {
         assert_eq!(
             declarations,
             vec![
-                "export type UserId = string & { readonly __brand: \"UserId\" }",
-                "export interface UserRepository {\n    findById(id: UserId): Promise<User | null>\n    readonly count: number\n}",
-                "export enum Role {\n    Admin = \"admin\",\n    Member = \"member\",\n}",
-                "export class AuthService {\n    public readonly issuer: string\n    constructor(private readonly repo: UserRepository)\n    async login(id: UserId): Promise<boolean>\n}",
-                "export async function createSession(id: UserId): Promise<string>",
-                "export const formatUser = (id: UserId): string",
-                "export const MAX_RETRIES: number",
+                Declaration::single(
+                    "export type UserId = string & { readonly __brand: \"UserId\" }"
+                ),
+                Declaration::block(
+                    "export interface UserRepository",
+                    vec![
+                        Declaration::single("findById(id: UserId): Promise<User | null>"),
+                        Declaration::single("readonly count: number"),
+                    ],
+                ),
+                Declaration::block(
+                    "export enum Role",
+                    vec![
+                        Declaration::single("Admin = \"admin\","),
+                        Declaration::single("Member = \"member\","),
+                    ],
+                ),
+                Declaration::block(
+                    "export class AuthService",
+                    vec![
+                        Declaration::single("public readonly issuer: string"),
+                        Declaration::single("constructor(private readonly repo: UserRepository)"),
+                        Declaration::single("async login(id: UserId): Promise<boolean>"),
+                    ],
+                ),
+                Declaration::single(
+                    "export async function createSession(id: UserId): Promise<string>"
+                ),
+                Declaration::single("export const formatUser = (id: UserId): string"),
+                Declaration::single("export const MAX_RETRIES: number"),
             ]
         );
     }
@@ -422,8 +431,14 @@ class Box {
         assert_eq!(
             declarations,
             vec![
-                "function helper(x: number): number",
-                "class Box {\n    private value: number\n    private reset(): void\n}",
+                Declaration::single("function helper(x: number): number"),
+                Declaration::block(
+                    "class Box",
+                    vec![
+                        Declaration::single("private value: number"),
+                        Declaration::single("private reset(): void"),
+                    ],
+                ),
             ]
         );
     }
@@ -445,8 +460,11 @@ export const Button = ({ label }: ButtonProps): JSX.Element => {
         assert_eq!(
             declarations,
             vec![
-                "export interface ButtonProps {\n    label: string\n}",
-                "export const Button = ({ label }: ButtonProps): JSX.Element",
+                Declaration::block(
+                    "export interface ButtonProps",
+                    vec![Declaration::single("label: string")],
+                ),
+                Declaration::single("export const Button = ({ label }: ButtonProps): JSX.Element"),
             ]
         );
     }

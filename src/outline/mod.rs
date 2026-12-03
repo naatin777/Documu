@@ -4,6 +4,8 @@ mod rust;
 mod typescript;
 
 use crate::error::Result;
+use ast_grep_core::Node;
+use ast_grep_core::source::Doc;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -15,9 +17,71 @@ pub enum OutlineScope {
     All,
 }
 
+#[derive(Debug, Eq, PartialEq)]
+pub struct Declaration {
+    pub signature: String,
+    pub members: Vec<Declaration>,
+}
+
+impl Declaration {
+    pub(super) fn single(signature: impl Into<String>) -> Self {
+        Self {
+            signature: signature.into(),
+            members: Vec::new(),
+        }
+    }
+
+    pub(super) fn block(header: impl Into<String>, members: Vec<Declaration>) -> Self {
+        let header = header.into();
+        if members.is_empty() {
+            Self::single(format!("{header} {{}}"))
+        } else {
+            Self {
+                signature: header,
+                members,
+            }
+        }
+    }
+}
+
+#[derive(Debug, Eq, PartialEq)]
 pub struct FileOutline {
     pub path: PathBuf,
-    pub declarations: Vec<String>,
+    pub declarations: Vec<Declaration>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub(super) enum SourceLanguage {
+    Rust,
+    TypeScript,
+    Tsx,
+}
+
+impl SourceLanguage {
+    pub(super) fn from_path(path: &Path) -> Option<Self> {
+        match path.extension().and_then(|ext| ext.to_str()) {
+            Some("rs") => Some(Self::Rust),
+            Some("ts" | "mts" | "cts") => Some(Self::TypeScript),
+            Some("tsx") => Some(Self::Tsx),
+            _ => None,
+        }
+    }
+
+    fn extract(self, source: &str, scope: OutlineScope) -> Vec<Declaration> {
+        match self {
+            Self::Rust => rust::extract(source, scope),
+            Self::TypeScript => typescript::extract(source, scope, TypeScriptDialect::TypeScript),
+            Self::Tsx => typescript::extract(source, scope, TypeScriptDialect::Tsx),
+        }
+    }
+}
+
+pub(super) fn header_before_body<D: Doc>(node: &Node<D>, source: &str) -> String {
+    let header = match node.field("body") {
+        Some(body) => &source[node.range().start..body.range().start],
+        None => &source[node.range()],
+    };
+    format::normalize_declaration(header)
 }
 
 pub fn run(paths: &[PathBuf], scope: OutlineScope) -> Result<()> {
@@ -41,13 +105,15 @@ pub fn collect(
     let source_files = files::collect_source_files(project_dir, paths)?;
     let mut outlines = Vec::new();
     for file in source_files {
-        let declarations = extract_file(&file, scope)?;
+        let source = fs::read_to_string(&file.path)?;
+        let declarations = file.language.extract(&source, scope);
         if declarations.is_empty() {
             continue;
         }
         let display_path = file
+            .path
             .strip_prefix(project_dir)
-            .unwrap_or(&file)
+            .unwrap_or(&file.path)
             .to_path_buf();
         outlines.push(FileOutline {
             path: display_path,
@@ -57,42 +123,18 @@ pub fn collect(
     Ok(outlines)
 }
 
-fn extract_file(path: &Path, scope: OutlineScope) -> Result<Vec<String>> {
-    let Some(extension) = path.extension().and_then(|ext| ext.to_str()) else {
-        return Ok(Vec::new());
-    };
-    match extension {
-        "rs" => {
-            let source = fs::read_to_string(path)?;
-            Ok(rust::extract(&source, scope))
-        }
-        "ts" | "mts" | "cts" => {
-            let source = fs::read_to_string(path)?;
-            Ok(typescript::extract(
-                &source,
-                scope,
-                TypeScriptDialect::TypeScript,
-            ))
-        }
-        "tsx" => {
-            let source = fs::read_to_string(path)?;
-            Ok(typescript::extract(&source, scope, TypeScriptDialect::Tsx))
-        }
-        _ => Ok(Vec::new()),
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
 
     #[test]
-    fn collects_outlines_from_directory_skipping_target() {
+    fn collects_outlines_respecting_gitignore() {
         let dir = tempfile::tempdir().unwrap();
         let src = dir.path().join("src");
         let target = dir.path().join("target");
         fs::create_dir_all(&src).unwrap();
         fs::create_dir_all(&target).unwrap();
+        fs::write(dir.path().join(".gitignore"), "target/\n").unwrap();
         fs::write(
             src.join("lib.rs"),
             "pub fn greet(name: &str) -> String { name.into() }\n",
@@ -116,12 +158,14 @@ mod tests {
         assert_eq!(outlines[0].path, PathBuf::from("src/app.ts"));
         assert_eq!(
             outlines[0].declarations,
-            vec!["export function greet(name: string): string"]
+            vec![Declaration::single(
+                "export function greet(name: string): string"
+            )]
         );
         assert_eq!(outlines[1].path, PathBuf::from("src/lib.rs"));
         assert_eq!(
             outlines[1].declarations,
-            vec!["pub fn greet(name: &str) -> String"]
+            vec![Declaration::single("pub fn greet(name: &str) -> String")]
         );
     }
 }

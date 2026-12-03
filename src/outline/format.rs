@@ -1,4 +1,4 @@
-use super::FileOutline;
+use super::{Declaration, FileOutline};
 
 pub fn render_text(outlines: &[FileOutline]) -> String {
     let mut output = String::new();
@@ -8,25 +8,28 @@ pub fn render_text(outlines: &[FileOutline]) -> String {
         }
         output.push_str(&format!("// {}\n", outline.path.display()));
         for declaration in &outline.declarations {
-            output.push_str(declaration);
-            output.push('\n');
+            render_declaration(declaration, 0, &mut output);
         }
     }
     output
 }
 
-pub(super) fn format_block(header: &str, members: &[String]) -> String {
-    if members.is_empty() {
-        return format!("{header} {{}}");
+fn render_declaration(declaration: &Declaration, depth: usize, output: &mut String) {
+    let indent = "    ".repeat(depth);
+    if declaration.members.is_empty() {
+        output.push_str(&indent);
+        output.push_str(&declaration.signature);
+        output.push('\n');
+        return;
     }
-    let mut lines = vec![format!("{header} {{")];
-    for member in members {
-        for line in member.lines() {
-            lines.push(format!("    {line}"));
-        }
+    output.push_str(&indent);
+    output.push_str(&declaration.signature);
+    output.push_str(" {\n");
+    for member in &declaration.members {
+        render_declaration(member, depth + 1, output);
     }
-    lines.push("}".to_string());
-    lines.join("\n")
+    output.push_str(&indent);
+    output.push_str("}\n");
 }
 
 pub(super) fn normalize_declaration(text: &str) -> String {
@@ -44,21 +47,27 @@ mod tests {
     use std::path::PathBuf;
 
     #[test]
-    fn renders_outlines_as_text() {
+    fn renders_nested_declarations_as_text() {
         let outlines = vec![
             FileOutline {
                 path: PathBuf::from("src/a.rs"),
-                declarations: vec!["pub fn a()".to_string()],
+                declarations: vec![
+                    Declaration::single("pub fn a()"),
+                    Declaration::block(
+                        "pub enum Status",
+                        vec![Declaration::single("Active,"), Declaration::single("Idle,")],
+                    ),
+                ],
             },
             FileOutline {
                 path: PathBuf::from("src/b.rs"),
-                declarations: vec!["pub fn b()".to_string()],
+                declarations: vec![Declaration::single("pub fn b()")],
             },
         ];
 
         assert_eq!(
             render_text(&outlines),
-            "// src/a.rs\npub fn a()\n\n// src/b.rs\npub fn b()\n"
+            "// src/a.rs\npub fn a()\npub enum Status {\n    Active,\n    Idle,\n}\n\n// src/b.rs\npub fn b()\n"
         );
     }
 }

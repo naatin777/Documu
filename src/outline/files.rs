@@ -1,10 +1,20 @@
+use super::SourceLanguage;
 use crate::error::Result;
+use ignore::WalkBuilder;
 use std::fs;
+use std::io;
 use std::path::{Path, PathBuf};
 
-const IGNORED_DIR_NAMES: [&str; 6] = ["target", "node_modules", "dist", "build", ".git", ".venv"];
+#[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
+pub(super) struct SourceFile {
+    pub path: PathBuf,
+    pub language: SourceLanguage,
+}
 
-pub(super) fn collect_source_files(project_dir: &Path, paths: &[PathBuf]) -> Result<Vec<PathBuf>> {
+pub(super) fn collect_source_files(
+    project_dir: &Path,
+    paths: &[PathBuf],
+) -> Result<Vec<SourceFile>> {
     let mut files = Vec::new();
     for path in paths {
         let target = if path.is_absolute() {
@@ -16,7 +26,12 @@ pub(super) fn collect_source_files(project_dir: &Path, paths: &[PathBuf]) -> Res
             walk_dir(&target, &mut files)?;
         } else {
             fs::metadata(&target)?;
-            files.push(target);
+            if let Some(language) = SourceLanguage::from_path(&target) {
+                files.push(SourceFile {
+                    path: target,
+                    language,
+                });
+            }
         }
     }
     files.sort();
@@ -24,30 +39,19 @@ pub(super) fn collect_source_files(project_dir: &Path, paths: &[PathBuf]) -> Res
     Ok(files)
 }
 
-fn walk_dir(dir: &Path, files: &mut Vec<PathBuf>) -> Result<()> {
-    for entry in fs::read_dir(dir)? {
-        let path = entry?.path();
-        if path.is_dir() {
-            if should_skip_dir(&path) {
-                continue;
-            }
-            walk_dir(&path, files)?;
-        } else if is_supported_file(&path) {
-            files.push(path);
+fn walk_dir(dir: &Path, files: &mut Vec<SourceFile>) -> Result<()> {
+    let walker = WalkBuilder::new(dir).require_git(false).build();
+    for entry in walker {
+        let entry = entry.map_err(|error| io::Error::other(error.to_string()))?;
+        let path = entry.path();
+        if path.is_file()
+            && let Some(language) = SourceLanguage::from_path(path)
+        {
+            files.push(SourceFile {
+                path: path.to_path_buf(),
+                language,
+            });
         }
     }
     Ok(())
-}
-
-fn should_skip_dir(path: &Path) -> bool {
-    path.file_name()
-        .and_then(|name| name.to_str())
-        .is_some_and(|name| name.starts_with('.') || IGNORED_DIR_NAMES.contains(&name))
-}
-
-fn is_supported_file(path: &Path) -> bool {
-    matches!(
-        path.extension().and_then(|ext| ext.to_str()),
-        Some("rs" | "ts" | "tsx" | "mts" | "cts")
-    )
 }

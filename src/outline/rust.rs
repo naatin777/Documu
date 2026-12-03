@@ -1,5 +1,5 @@
-use super::OutlineScope;
-use super::format::{format_block, normalize_declaration};
+use super::format::normalize_declaration;
+use super::{Declaration, OutlineScope, header_before_body};
 use ast_grep_core::Node;
 use ast_grep_core::source::Doc;
 use ast_grep_language::{LanguageExt, SupportLang};
@@ -10,169 +10,178 @@ enum MemberVisibility {
     Inherited,
 }
 
-pub(super) fn extract(source: &str, scope: OutlineScope) -> Vec<String> {
+struct RustExtractor<'a> {
+    source: &'a str,
+    scope: OutlineScope,
+}
+
+pub(super) fn extract(source: &str, scope: OutlineScope) -> Vec<Declaration> {
     let grep = SupportLang::Rust.ast_grep(source);
-    extract_declarations_in(&grep.root(), source, scope, MemberVisibility::Explicit)
+    let extractor = RustExtractor { source, scope };
+    extractor.extract_declarations_in(&grep.root(), MemberVisibility::Explicit)
 }
 
-fn extract_declarations_in<D: Doc>(
-    parent: &Node<D>,
-    source: &str,
-    scope: OutlineScope,
-    visibility: MemberVisibility,
-) -> Vec<String> {
-    let mut declarations = Vec::new();
-    for child in parent.children() {
-        match child.kind().as_ref() {
-            "function_item" => {
-                if should_include(&child, scope, visibility) {
-                    declarations.push(format_function(&child, source));
+impl RustExtractor<'_> {
+    fn extract_declarations_in<D: Doc>(
+        &self,
+        parent: &Node<D>,
+        visibility: MemberVisibility,
+    ) -> Vec<Declaration> {
+        let mut declarations = Vec::new();
+        for child in parent.children() {
+            match child.kind().as_ref() {
+                "function_item" => {
+                    if self.should_include(&child, visibility) {
+                        declarations
+                            .push(Declaration::single(header_before_body(&child, self.source)));
+                    }
                 }
-            }
-            "function_signature_item" => {
-                if should_include(&child, scope, visibility) {
-                    declarations.push(normalize_declaration(child.text().as_ref()));
+                "function_signature_item" | "type_item" => {
+                    if self.should_include(&child, visibility) {
+                        declarations.push(Declaration::single(normalize_declaration(
+                            child.text().as_ref(),
+                        )));
+                    }
                 }
-            }
-            "struct_item" => {
-                if should_include(&child, scope, visibility) {
-                    declarations.push(format_struct(&child, source));
+                "struct_item" => {
+                    if self.should_include(&child, visibility) {
+                        declarations.push(self.extract_struct(&child));
+                    }
                 }
-            }
-            "enum_item" => {
-                if should_include(&child, scope, visibility) {
-                    declarations.push(format_enum(&child, source));
+                "enum_item" => {
+                    if self.should_include(&child, visibility) {
+                        declarations.push(self.extract_enum(&child));
+                    }
                 }
-            }
-            "type_item" => {
-                if should_include(&child, scope, visibility) {
-                    declarations.push(normalize_declaration(child.text().as_ref()));
+                "associated_type" => {
+                    if visibility == MemberVisibility::Inherited {
+                        declarations.push(Declaration::single(normalize_declaration(
+                            child.text().as_ref(),
+                        )));
+                    }
                 }
-            }
-            "associated_type" => {
-                if visibility == MemberVisibility::Inherited {
-                    declarations.push(normalize_declaration(child.text().as_ref()));
+                "const_item" | "static_item" => {
+                    if self.should_include(&child, visibility) {
+                        declarations.push(self.extract_const_or_static(&child));
+                    }
                 }
-            }
-            "const_item" | "static_item" => {
-                if should_include(&child, scope, visibility) {
-                    declarations.push(format_const_or_static(&child, source));
+                "trait_item" => {
+                    if self.should_include(&child, MemberVisibility::Explicit) {
+                        declarations.push(self.extract_trait(&child));
+                    }
                 }
-            }
-            "trait_item" => {
-                if should_include(&child, scope, MemberVisibility::Explicit) {
-                    declarations.push(format_trait(&child, source, scope));
+                "impl_item" => {
+                    if let Some(declaration) = self.extract_impl(&child) {
+                        declarations.push(declaration);
+                    }
                 }
-            }
-            "impl_item" => {
-                if let Some(declaration) = extract_impl(&child, source, scope) {
-                    declarations.push(declaration);
+                "mod_item" => {
+                    if let Some(declaration) = self.extract_module(&child) {
+                        declarations.push(declaration);
+                    }
                 }
+                _ => {}
             }
-            "mod_item" => {
-                if let Some(declaration) = extract_module(&child, source, scope) {
-                    declarations.push(declaration);
-                }
-            }
-            _ => {}
         }
+        declarations
     }
-    declarations
-}
 
-fn should_include<D: Doc>(
-    node: &Node<D>,
-    scope: OutlineScope,
-    visibility: MemberVisibility,
-) -> bool {
-    scope == OutlineScope::All || visibility == MemberVisibility::Inherited || has_visibility(node)
+    fn should_include<D: Doc>(&self, node: &Node<D>, visibility: MemberVisibility) -> bool {
+        self.scope == OutlineScope::All
+            || visibility == MemberVisibility::Inherited
+            || has_visibility(node)
+    }
+
+    fn extract_const_or_static<D: Doc>(&self, node: &Node<D>) -> Declaration {
+        let header = match node.field("type") {
+            Some(ty) => &self.source[node.range().start..ty.range().end],
+            None => &self.source[node.range()],
+        };
+        Declaration::single(normalize_declaration(header))
+    }
+
+    fn extract_struct<D: Doc>(&self, node: &Node<D>) -> Declaration {
+        let Some(body) = node.field("body") else {
+            return Declaration::single(normalize_declaration(&self.source[node.range()]));
+        };
+        if body.kind() != "field_declaration_list" {
+            return Declaration::single(normalize_declaration(&self.source[node.range()]));
+        }
+        let header = header_before_body(node, self.source);
+        let fields = body
+            .children()
+            .filter(|child| child.kind() == "field_declaration")
+            .map(|field| {
+                Declaration::single(format!("{},", normalize_declaration(field.text().as_ref())))
+            })
+            .collect();
+        Declaration::block(header, fields)
+    }
+
+    fn extract_enum<D: Doc>(&self, node: &Node<D>) -> Declaration {
+        let Some(body) = node.field("body") else {
+            return Declaration::single(normalize_declaration(&self.source[node.range()]));
+        };
+        let header = header_before_body(node, self.source);
+        let variants = body
+            .children()
+            .filter(|child| child.kind() == "enum_variant")
+            .map(|variant| {
+                Declaration::single(format!(
+                    "{},",
+                    normalize_declaration(variant.text().as_ref())
+                ))
+            })
+            .collect();
+        Declaration::block(header, variants)
+    }
+
+    fn extract_trait<D: Doc>(&self, node: &Node<D>) -> Declaration {
+        let Some(body) = node.field("body") else {
+            return Declaration::single(normalize_declaration(&self.source[node.range()]));
+        };
+        let header = header_before_body(node, self.source);
+        let members = self.extract_declarations_in(&body, MemberVisibility::Inherited);
+        Declaration::block(header, members)
+    }
+
+    fn extract_impl<D: Doc>(&self, node: &Node<D>) -> Option<Declaration> {
+        let body = node.field("body")?;
+        let visibility = if node.field("trait").is_some() {
+            MemberVisibility::Inherited
+        } else {
+            MemberVisibility::Explicit
+        };
+        let members = self.extract_declarations_in(&body, visibility);
+        if members.is_empty() {
+            return None;
+        }
+        Some(Declaration::block(
+            header_before_body(node, self.source),
+            members,
+        ))
+    }
+
+    fn extract_module<D: Doc>(&self, node: &Node<D>) -> Option<Declaration> {
+        let Some(body) = node.field("body") else {
+            return self
+                .should_include(node, MemberVisibility::Explicit)
+                .then(|| Declaration::single(normalize_declaration(&self.source[node.range()])));
+        };
+        let members = self.extract_declarations_in(&body, MemberVisibility::Explicit);
+        if members.is_empty() {
+            return None;
+        }
+        Some(Declaration::block(
+            header_before_body(node, self.source),
+            members,
+        ))
+    }
 }
 
 fn has_visibility<D: Doc>(node: &Node<D>) -> bool {
     node.children()
         .any(|child| child.kind() == "visibility_modifier")
-}
-
-fn format_function<D: Doc>(node: &Node<D>, source: &str) -> String {
-    let header = match node.field("body") {
-        Some(body) => &source[node.range().start..body.range().start],
-        None => &source[node.range()],
-    };
-    normalize_declaration(header)
-}
-
-fn format_const_or_static<D: Doc>(node: &Node<D>, source: &str) -> String {
-    let header = match node.field("type") {
-        Some(ty) => &source[node.range().start..ty.range().end],
-        None => &source[node.range()],
-    };
-    normalize_declaration(header)
-}
-
-fn format_struct<D: Doc>(node: &Node<D>, source: &str) -> String {
-    let Some(body) = node.field("body") else {
-        return normalize_declaration(&source[node.range()]);
-    };
-    if body.kind() != "field_declaration_list" {
-        return normalize_declaration(&source[node.range()]);
-    }
-    let header = normalize_declaration(&source[node.range().start..body.range().start]);
-    let fields: Vec<String> = body
-        .children()
-        .filter(|child| child.kind() == "field_declaration")
-        .map(|field| format!("{},", normalize_declaration(field.text().as_ref())))
-        .collect();
-    format_block(&header, &fields)
-}
-
-fn format_enum<D: Doc>(node: &Node<D>, source: &str) -> String {
-    let Some(body) = node.field("body") else {
-        return normalize_declaration(&source[node.range()]);
-    };
-    let header = normalize_declaration(&source[node.range().start..body.range().start]);
-    let variants: Vec<String> = body
-        .children()
-        .filter(|child| child.kind() == "enum_variant")
-        .map(|variant| format!("{},", normalize_declaration(variant.text().as_ref())))
-        .collect();
-    format_block(&header, &variants)
-}
-
-fn format_trait<D: Doc>(node: &Node<D>, source: &str, scope: OutlineScope) -> String {
-    let Some(body) = node.field("body") else {
-        return normalize_declaration(&source[node.range()]);
-    };
-    let header = normalize_declaration(&source[node.range().start..body.range().start]);
-    let members = extract_declarations_in(&body, source, scope, MemberVisibility::Inherited);
-    format_block(&header, &members)
-}
-
-fn extract_impl<D: Doc>(node: &Node<D>, source: &str, scope: OutlineScope) -> Option<String> {
-    let body = node.field("body")?;
-    let visibility = if node.field("trait").is_some() {
-        MemberVisibility::Inherited
-    } else {
-        MemberVisibility::Explicit
-    };
-    let members = extract_declarations_in(&body, source, scope, visibility);
-    if members.is_empty() {
-        return None;
-    }
-    let header = normalize_declaration(&source[node.range().start..body.range().start]);
-    Some(format_block(&header, &members))
-}
-
-fn extract_module<D: Doc>(node: &Node<D>, source: &str, scope: OutlineScope) -> Option<String> {
-    let Some(body) = node.field("body") else {
-        return should_include(node, scope, MemberVisibility::Explicit)
-            .then(|| normalize_declaration(&source[node.range()]));
-    };
-    let members = extract_declarations_in(&body, source, scope, MemberVisibility::Explicit);
-    if members.is_empty() {
-        return None;
-    }
-    let header = normalize_declaration(&source[node.range().start..body.range().start]);
-    Some(format_block(&header, &members))
 }
 
 #[cfg(test)]
@@ -206,10 +215,16 @@ fn helper() {}
         assert_eq!(
             declarations,
             vec![
-                "pub const VERSION: u32",
-                "pub struct UserId(String);",
-                "pub enum Status {\n    Active,\n    Suspended { reason: String },\n}",
-                "pub fn activate(id: UserId) -> Status",
+                Declaration::single("pub const VERSION: u32"),
+                Declaration::single("pub struct UserId(String);"),
+                Declaration::block(
+                    "pub enum Status",
+                    vec![
+                        Declaration::single("Active,"),
+                        Declaration::single("Suspended { reason: String },"),
+                    ],
+                ),
+                Declaration::single("pub fn activate(id: UserId) -> Status"),
             ]
         );
     }
@@ -225,7 +240,10 @@ fn helper(x: i32) -> i32 { x + 1 }
 
         assert_eq!(
             declarations,
-            vec!["const INTERNAL: u32", "fn helper(x: i32) -> i32"]
+            vec![
+                Declaration::single("const INTERNAL: u32"),
+                Declaration::single("fn helper(x: i32) -> i32"),
+            ]
         );
     }
 
@@ -245,8 +263,11 @@ impl Counter {
         assert_eq!(
             declarations,
             vec![
-                "pub struct Counter(u32);",
-                "impl Counter {\n    pub fn new() -> Self\n}",
+                Declaration::single("pub struct Counter(u32);"),
+                Declaration::block(
+                    "impl Counter",
+                    vec![Declaration::single("pub fn new() -> Self")],
+                ),
             ]
         );
     }
@@ -266,7 +287,9 @@ pub fn create(
 
         assert_eq!(
             declarations,
-            vec!["pub fn create(project_dir: &Path, docs_dir: &Path) -> Result<()>"]
+            vec![Declaration::single(
+                "pub fn create(project_dir: &Path, docs_dir: &Path) -> Result<()>"
+            )]
         );
     }
 }

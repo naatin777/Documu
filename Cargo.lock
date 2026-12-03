@@ -363,6 +363,7 @@ dependencies = [
  "ast-grep-core",
  "ast-grep-language",
  "clap",
+ "ignore",
  "jsonschema",
  "predicates",
  "serde",
