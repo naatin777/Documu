@@ -72,6 +72,38 @@ pub enum Diagnostic {
         target: String,
         responsibility: String,
     },
+    // verification tests
+    #[error("{requirement}: requirement has no verification test")]
+    MissingVerificationTest { requirement: RequirementId },
+    #[error("{requirement}: verification test file not found: {file}")]
+    VerificationTestFileNotFound {
+        requirement: RequirementId,
+        file: String,
+    },
+    #[error("{requirement}: verification test not found in {file}: {test}")]
+    VerificationTestNotFound {
+        requirement: RequirementId,
+        file: String,
+        test: String,
+    },
+    #[error("{requirement}: not a test in {file}: {test}")]
+    VerificationTestNotATest {
+        requirement: RequirementId,
+        file: String,
+        test: String,
+    },
+    #[error("{requirement}: duplicate verification test in {file}: {test}")]
+    DuplicateVerificationTest {
+        requirement: RequirementId,
+        file: String,
+        test: String,
+    },
+    #[error("{}:{line}: test is not listed in any requirement: {test}", path.display())]
+    UnlistedTest {
+        path: PathBuf,
+        line: usize,
+        test: String,
+    },
     // verify scan configuration
     #[error("verify: unsupported language: {language}")]
     UnsupportedVerifyLanguage { language: String },
