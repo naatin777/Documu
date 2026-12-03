@@ -1,5 +1,5 @@
 version: 1
-statement: requirementとそれを検証するテストの対応が機械的に検証され、存在しないrequirementへの参照や対応を持たないrequirementが違反として検出される
+statement: requirementとそれを検証するテストの対応が機械的に検証され、対応を持たないrequirementや実在しないテストへの列挙、どのrequirementにも列挙されないテストが違反として検出される
 refines:
   - purpose
 responsibility: software
