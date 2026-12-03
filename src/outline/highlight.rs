@@ -65,6 +65,26 @@ const TYPESCRIPT_EXTRA_QUERY: &str = r#"
 "#;
 
 const GO_EXTRA_QUERY: &str = r#"
+(method_elem name: (field_identifier) @function)
+
+[
+  "("
+  ")"
+  "["
+  "]"
+  "{"
+  "}"
+] @punctuation.bracket
+
+[
+  ":"
+  ","
+  ";"
+  "."
+] @punctuation.delimiter
+"#;
+
+const KOTLIN_EXTRA_QUERY: &str = r#"
 [
   "("
   ")"
@@ -453,7 +473,7 @@ fn extra_highlight_query(language: SourceLanguage) -> &'static str {
         SourceLanguage::Rust => RUST_EXTRA_QUERY,
         SourceLanguage::Swift => SWIFT_EXTRA_QUERY,
         SourceLanguage::TypeScript | SourceLanguage::Tsx => TYPESCRIPT_EXTRA_QUERY,
-        SourceLanguage::Kotlin => GO_EXTRA_QUERY,
+        SourceLanguage::Kotlin => KOTLIN_EXTRA_QUERY,
     }
 }
 
