@@ -204,3 +204,30 @@ fn outline_prints_python_declarations() {
         .success()
         .stdout(predicate::str::contains("def _helper() -> None"));
 }
+
+#[test]
+fn outline_prints_kotlin_declarations() {
+    let project = TempDir::new().unwrap();
+    write_project_file(
+        project.path(),
+        "src/Auth.kt",
+        "class AuthService {\n    fun login(id: String): Boolean = true\n    private fun secret(): Boolean = false\n}\n",
+    );
+
+    documu()
+        .arg("outline")
+        .current_dir(project.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("// src/Auth.kt"))
+        .stdout(predicate::str::contains("class AuthService {"))
+        .stdout(predicate::str::contains("fun login(id: String): Boolean"))
+        .stdout(predicate::str::contains("private fun secret()").not());
+
+    documu()
+        .args(["outline", "--all"])
+        .current_dir(project.path())
+        .assert()
+        .success()
+        .stdout(predicate::str::contains("private fun secret(): Boolean"));
+}

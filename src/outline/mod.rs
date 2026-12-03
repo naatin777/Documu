@@ -1,6 +1,7 @@
 mod files;
 mod format;
 mod go;
+mod kotlin;
 mod python;
 mod rust;
 mod typescript;
@@ -55,6 +56,7 @@ pub struct FileOutline {
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
 pub(super) enum SourceLanguage {
     Go,
+    Kotlin,
     Python,
     Rust,
     TypeScript,
@@ -65,6 +67,7 @@ impl SourceLanguage {
     pub(super) fn from_path(path: &Path) -> Option<Self> {
         match path.extension().and_then(|ext| ext.to_str()) {
             Some("go") => Some(Self::Go),
+            Some("kt" | "kts") => Some(Self::Kotlin),
             Some("py" | "pyi") => Some(Self::Python),
             Some("rs") => Some(Self::Rust),
             Some("ts" | "mts" | "cts") => Some(Self::TypeScript),
@@ -76,6 +79,7 @@ impl SourceLanguage {
     fn extract(self, source: &str, scope: OutlineScope) -> Vec<Declaration> {
         match self {
             Self::Go => go::extract(source, scope),
+            Self::Kotlin => kotlin::extract(source, scope),
             Self::Python => python::extract(source, scope),
             Self::Rust => rust::extract(source, scope),
             Self::TypeScript => typescript::extract(source, scope, TypeScriptDialect::TypeScript),
@@ -163,6 +167,11 @@ mod tests {
             "def greet(name: str) -> str:\n    return name\n",
         )
         .unwrap();
+        fs::write(
+            src.join("greet.kt"),
+            "fun greet(name: String): String = name\n",
+        )
+        .unwrap();
         fs::write(target.join("gen.rs"), "pub fn ignored() {}\n").unwrap();
 
         let outlines = collect(
@@ -172,7 +181,7 @@ mod tests {
         )
         .unwrap();
 
-        assert_eq!(outlines.len(), 4);
+        assert_eq!(outlines.len(), 5);
         assert_eq!(outlines[0].path, PathBuf::from("src/app.ts"));
         assert_eq!(
             outlines[0].declarations,
@@ -185,14 +194,19 @@ mod tests {
             outlines[1].declarations,
             vec![Declaration::single("func Greet(name string) string")]
         );
-        assert_eq!(outlines[2].path, PathBuf::from("src/greet.py"));
+        assert_eq!(outlines[2].path, PathBuf::from("src/greet.kt"));
         assert_eq!(
             outlines[2].declarations,
-            vec![Declaration::single("def greet(name: str) -> str")]
+            vec![Declaration::single("fun greet(name: String): String")]
         );
-        assert_eq!(outlines[3].path, PathBuf::from("src/lib.rs"));
+        assert_eq!(outlines[3].path, PathBuf::from("src/greet.py"));
         assert_eq!(
             outlines[3].declarations,
+            vec![Declaration::single("def greet(name: str) -> str")]
+        );
+        assert_eq!(outlines[4].path, PathBuf::from("src/lib.rs"));
+        assert_eq!(
+            outlines[4].declarations,
             vec![Declaration::single("pub fn greet(name: &str) -> String")]
         );
     }
