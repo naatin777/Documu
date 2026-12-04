@@ -9,7 +9,7 @@ Separate test authoring (`test/*`) from implementation (`impl/*`) so tests remai
 
 ## Before writing tests
 
-1. Read relevant `docs/` (`purpose.yml`, `glossary.yml`, active ADRs) and inspect the surface with `documu outline`.
+1. Read relevant `docs/` (`purpose.yml`, active ADRs) and inspect the surface with `documu outline` and `documu names`.
 2. Clarify ambiguous behavior or edge cases with the user before writing tests.
 3. Design the interface the tests will exercise and agree on it with the user: the types and functions the change adds or changes (names, parameters, return types, and the module each belongs to) and how they connect to existing code. Present a short sketch, not finished code.
 4. If the change would duplicate existing logic or does not fit the current structure, propose a preparatory refactoring and run it as its own `test/*` → `impl/*` cycle first.
