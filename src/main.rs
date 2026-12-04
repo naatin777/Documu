@@ -4,6 +4,7 @@ mod diagnostic;
 mod docs;
 mod error;
 mod init;
+mod names;
 mod outline;
 mod schema;
 mod skills;
@@ -43,6 +44,13 @@ enum Commands {
     Skills {
         #[command(subcommand)]
         action: SkillsCommand,
+    },
+    #[command(about = "Print the qualified names of code items")]
+    Names {
+        #[arg(help = "Files or directories to read (defaults to current directory)")]
+        paths: Vec<PathBuf>,
+        #[arg(long, help = "Include private items")]
+        all: bool,
     },
     #[command(about = "Print the code outline (types and signatures)")]
     Outline {
@@ -92,6 +100,15 @@ impl Commands {
                     SkillsCommand::Install => skills::run_install(),
                     SkillsCommand::Update => skills::run_update(),
                 }?;
+                Ok(ExitCode::SUCCESS)
+            }
+            Commands::Names { paths, all } => {
+                let scope = if all {
+                    OutlineScope::All
+                } else {
+                    OutlineScope::Public
+                };
+                names::run(&paths, scope)?;
                 Ok(ExitCode::SUCCESS)
             }
             Commands::Outline { paths, all, color } => {

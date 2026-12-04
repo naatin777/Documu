@@ -6,12 +6,12 @@ use std::io;
 use std::path::{Path, PathBuf};
 
 #[derive(Debug, Eq, PartialEq, Ord, PartialOrd)]
-pub(super) struct SourceFile {
+pub(crate) struct SourceFile {
     pub path: PathBuf,
     pub language: SourceLanguage,
 }
 
-pub(super) fn collect_source_files(
+pub(crate) fn collect_source_files(
     project_dir: &Path,
     paths: &[PathBuf],
 ) -> Result<Vec<SourceFile>> {
