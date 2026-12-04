@@ -21,6 +21,10 @@ Exempt: local variables, closure parameters, loop bindings, and names fixed by a
 
 It is a finding if the name, parameters, and return type alone do not tell what a function or method does.
 
+## Reading surface
+
+When documu is available, start from `documu outline` instead of reading whole files. Use `documu outline --all` when private declarations are in scope. Read bodies only where the outline leaves behavior unclear. If documu or the language is unavailable, inspect declarations directly.
+
 ## Types
 
 Type names follow the vocabulary rules. Use a domain type instead of a primitive (newtype in Rust, value class in Kotlin, branded type in TypeScript) when a parameter or return value is an id of a model entity, has an invariant, or could be swapped with another parameter of the same primitive type. Check the invariant where the value is constructed, not where it is used.
