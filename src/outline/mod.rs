@@ -1,15 +1,21 @@
+mod color;
 mod files;
 mod format;
 mod go;
+mod highlight;
 mod kotlin;
 mod python;
 mod rust;
+mod signature;
 mod swift;
 mod typescript;
+
+pub use color::ColorMode;
 
 use crate::error::Result;
 use ast_grep_core::Node;
 use ast_grep_core::source::Doc;
+use signature::Signature;
 use std::fs;
 use std::io::{self, Write};
 use std::path::{Path, PathBuf};
@@ -23,22 +29,22 @@ pub enum OutlineScope {
 
 #[derive(Debug, Eq, PartialEq)]
 pub struct Declaration {
-    pub signature: String,
+    pub signature: signature::Signature,
     pub members: Vec<Declaration>,
 }
 
 impl Declaration {
-    pub(super) fn single(signature: impl Into<String>) -> Self {
+    pub(super) fn single(signature: impl Into<Signature>) -> Self {
         Self {
             signature: signature.into(),
             members: Vec::new(),
         }
     }
 
-    pub(super) fn block(header: impl Into<String>, members: Vec<Declaration>) -> Self {
+    pub(super) fn block(header: impl Into<Signature>, members: Vec<Declaration>) -> Self {
         let header = header.into();
         if members.is_empty() {
-            Self::single(format!("{header} {{}}"))
+            Self::single(header.with_suffix(" {}"))
         } else {
             Self {
                 signature: header,
@@ -100,29 +106,39 @@ pub(super) fn header_before_body<D: Doc>(node: &Node<D>, source: &str) -> String
     format::normalize_declaration(header)
 }
 
-pub fn run(paths: &[PathBuf], scope: OutlineScope) -> Result<()> {
+pub fn run(paths: &[PathBuf], scope: OutlineScope, color: ColorMode) -> Result<()> {
     let project_dir = std::env::current_dir()?;
     let targets = if paths.is_empty() {
         vec![project_dir.clone()]
     } else {
         paths.to_vec()
     };
-    let outlines = collect(&project_dir, &targets, scope)?;
-    let text = format::render_text(&outlines);
+    let render_style = color.resolve_for_stdout();
+    let outlines = collect(
+        &project_dir,
+        &targets,
+        scope,
+        render_style == color::RenderStyle::Ansi,
+    )?;
+    let text = format::render_text(&outlines, render_style);
     io::stdout().lock().write_all(text.as_bytes())?;
     Ok(())
 }
 
-pub fn collect(
+fn collect(
     project_dir: &Path,
     paths: &[PathBuf],
     scope: OutlineScope,
+    include_highlighting: bool,
 ) -> Result<Vec<FileOutline>> {
     let source_files = files::collect_source_files(project_dir, paths)?;
     let mut outlines = Vec::new();
     for file in source_files {
         let source = fs::read_to_string(&file.path)?;
-        let declarations = file.language.extract(&source, scope);
+        let mut declarations = file.language.extract(&source, scope);
+        if include_highlighting {
+            highlight::highlight_declarations(&mut declarations, &source, file.language);
+        }
         if declarations.is_empty() {
             continue;
         }
@@ -187,6 +203,7 @@ mod tests {
             dir.path(),
             &[dir.path().to_path_buf()],
             OutlineScope::Public,
+            false,
         )
         .unwrap();
 

@@ -9,7 +9,7 @@ mod schema;
 mod skills;
 
 use clap::{Parser, Subcommand};
-use outline::OutlineScope;
+use outline::{ColorMode, OutlineScope};
 use schema::SchemaType;
 use std::path::PathBuf;
 use std::process::ExitCode;
@@ -50,6 +50,13 @@ enum Commands {
         paths: Vec<PathBuf>,
         #[arg(long, help = "Include private declarations")]
         all: bool,
+        #[arg(
+            long,
+            value_enum,
+            default_value_t = ColorMode::Auto,
+            help = "When to colorize output"
+        )]
+        color: ColorMode,
     },
 }
 
@@ -87,13 +94,13 @@ impl Commands {
                 }?;
                 Ok(ExitCode::SUCCESS)
             }
-            Commands::Outline { paths, all } => {
+            Commands::Outline { paths, all, color } => {
                 let scope = if all {
                     OutlineScope::All
                 } else {
                     OutlineScope::Public
                 };
-                outline::run(&paths, scope)?;
+                outline::run(&paths, scope, color)?;
                 Ok(ExitCode::SUCCESS)
             }
         }
@@ -182,11 +189,13 @@ mod tests {
 
     #[test]
     fn parses_outline_command() {
-        let cli = Cli::try_parse_from(["documu", "outline", "--all", "src"]).unwrap();
+        let cli = Cli::try_parse_from(["documu", "outline", "--all", "--color", "always", "src"])
+            .unwrap();
 
         match cli.command {
-            Commands::Outline { paths, all } => {
+            Commands::Outline { paths, all, color } => {
                 assert!(all);
+                assert_eq!(color, ColorMode::Always);
                 assert_eq!(paths, vec![PathBuf::from("src")]);
             }
             _ => unreachable!(),
