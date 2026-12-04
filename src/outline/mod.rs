@@ -12,6 +12,9 @@ mod typescript;
 
 pub use color::ColorMode;
 
+pub(crate) use files::{SourceFile, collect_source_files};
+pub(crate) use rust::{RustItem, RustItemKind, parse};
+
 use crate::error::Result;
 use ast_grep_core::Node;
 use ast_grep_core::source::Doc;
@@ -58,7 +61,7 @@ pub struct FileOutline {
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Ord, PartialOrd)]
-pub(super) enum SourceLanguage {
+pub(crate) enum SourceLanguage {
     Go,
     Kotlin,
     Python,
