@@ -1,4 +1,4 @@
-use crate::docs::{ADR_SCHEMA_YAML, GLOSSARY_SCHEMA_YAML, PURPOSE_SCHEMA_YAML};
+use crate::docs::{ADR_SCHEMA_YAML, PURPOSE_SCHEMA_YAML};
 use crate::error::Result;
 use clap::Subcommand;
 use std::io::{self, Write};
@@ -7,8 +7,6 @@ use std::io::{self, Write};
 pub enum SchemaType {
     #[command(about = "Print the purpose.yml schema")]
     Purpose,
-    #[command(about = "Print the glossary.yml schema")]
-    Glossary,
     #[command(about = "Print the ADR schema")]
     Adr,
 }
@@ -17,7 +15,6 @@ impl SchemaType {
     fn yaml(self) -> &'static str {
         match self {
             Self::Purpose => PURPOSE_SCHEMA_YAML,
-            Self::Glossary => GLOSSARY_SCHEMA_YAML,
             Self::Adr => ADR_SCHEMA_YAML,
         }
     }
@@ -39,7 +36,6 @@ mod tests {
     #[test]
     fn returns_schema_for_each_type() {
         assert_eq!(SchemaType::Purpose.yaml(), PURPOSE_SCHEMA_YAML);
-        assert_eq!(SchemaType::Glossary.yaml(), GLOSSARY_SCHEMA_YAML);
         assert_eq!(SchemaType::Adr.yaml(), ADR_SCHEMA_YAML);
     }
 

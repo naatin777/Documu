@@ -5,7 +5,6 @@ use std::path::Path;
 use tempfile::TempDir;
 
 const VALID_PURPOSE: &str = "version: 1\nsummary: sum\naudience: aud\nproblem:\n  failures:\n    - fail\n  root_cause: cause\n  existing_limits:\n    - approach: app\n      limitation: lim\ntarget:\n  change: ch\n  criteria:\n    - crit\nnon_goals:\n    - ng\n";
-const VALID_GLOSSARY: &str = "version: 1\nterms: []\n";
 
 fn write_project_file(project: &Path, relative: &str, content: &str) {
     let path = project.join(relative);
@@ -19,7 +18,6 @@ fn create_valid_project() -> TempDir {
     let project = TempDir::new().unwrap();
     write_project_file(project.path(), "documu.yml", "version: 1\ndocs_dir: docs\n");
     write_project_file(project.path(), "docs/purpose.yml", VALID_PURPOSE);
-    write_project_file(project.path(), "docs/glossary.yml", VALID_GLOSSARY);
     project
 }
 
@@ -90,6 +88,36 @@ fn init_preserves_existing_files_when_they_exist() {
 
     let after = fs::read_to_string(&config_path).unwrap();
     assert_eq!(before, after);
+}
+
+#[test]
+fn init_creates_exactly_the_document_scaffold() {
+    let project = TempDir::new().unwrap();
+
+    documu()
+        .arg("init")
+        .current_dir(project.path())
+        .assert()
+        .success();
+
+    let mut created: Vec<String> = fs::read_dir(project.path().join("docs"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    created.sort();
+    assert_eq!(created, vec!["adr", "purpose.yml"]);
+}
+
+#[test]
+fn check_ignores_files_that_are_not_document_types() {
+    let project = create_valid_project();
+    write_project_file(project.path(), "docs/notes.yml", "any content\n");
+
+    documu()
+        .arg("check")
+        .current_dir(project.path())
+        .assert()
+        .success();
 }
 
 #[test]

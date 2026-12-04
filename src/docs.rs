@@ -5,10 +5,8 @@ use std::fs::{self, OpenOptions};
 use std::io;
 use std::path::Path;
 
-pub const GLOSSARY_FILE_NAME: &str = "glossary.yml";
 pub const PURPOSE_FILE_NAME: &str = "purpose.yml";
 pub const ADR_DIR_NAME: &str = "adr";
-pub const GLOSSARY_SCHEMA_YAML: &str = include_str!("../schemas/glossary.schema.yaml");
 pub const PURPOSE_SCHEMA_YAML: &str = include_str!("../schemas/purpose.schema.yaml");
 pub const ADR_SCHEMA_YAML: &str = include_str!("../schemas/adr.schema.yaml");
 
@@ -26,12 +24,7 @@ pub struct DocumentType {
     pub semantic_validator: Option<SemanticValidator>,
 }
 
-pub const DOCUMENT_TYPES: [DocumentType; 3] = [
-    DocumentType {
-        location: DocumentLocation::File(GLOSSARY_FILE_NAME),
-        schema_yaml: GLOSSARY_SCHEMA_YAML,
-        semantic_validator: Some(crate::check::glossary::validate_uniqueness),
-    },
+pub const DOCUMENT_TYPES: [DocumentType; 2] = [
     DocumentType {
         location: DocumentLocation::File(PURPOSE_FILE_NAME),
         schema_yaml: PURPOSE_SCHEMA_YAML,
@@ -110,7 +103,7 @@ mod tests {
         assert!(
             dir.path()
                 .join("docs/guides")
-                .join(GLOSSARY_FILE_NAME)
+                .join(PURPOSE_FILE_NAME)
                 .exists()
         );
     }
@@ -120,7 +113,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let docs = dir.path().join("docs");
         fs::create_dir(&docs).unwrap();
-        let path = docs.join(GLOSSARY_FILE_NAME);
+        let path = docs.join(PURPOSE_FILE_NAME);
         fs::write(&path, "existing").unwrap();
 
         let error = create_docs_scaffold(dir.path(), Path::new("docs")).unwrap_err();
