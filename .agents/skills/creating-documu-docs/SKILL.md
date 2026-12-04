@@ -1,11 +1,11 @@
 ---
 name: creating-documu-docs
-description: Use when creating or appending to Documu's purpose.yml, glossary.yml, or ADRs, such as introducing documu to a project, drafting an ADR, or adding a glossary term. Documents are produced through research and questions to the user.
+description: Use when creating or appending to Documu's purpose.yml or ADRs, such as introducing documu to a project or drafting an ADR. Documents are produced through research and questions to the user.
 ---
 
 # Creating Documu documents
 
-The source of truth is the descriptions in `documu schema purpose|glossary|adr`. Do not copy rules here; copies rot.
+The source of truth is the descriptions in `documu schema purpose|adr`. Do not copy rules here; copies rot.
 
 ## Common
 
@@ -23,9 +23,8 @@ The material is in the user's head. Research fills only purpose's `existing_limi
 2. Ask about intent with open-ended questions. Options confine answers to what you anticipated; use them only for pinning once intent is settled.
 3. **While drafting, list the dimensions of behavior the draft does not constrain, and have the user choose for each: pin it, or leave it intentionally free.** Silence cannot distinguish "free by design" from "overlooked".
 
-## ADR / glossary: research
+## ADR: research
 
 The material is external. Read primary sources (official docs, specs, repositories), existing code, and commit history.
 
 - ADR: research each alternative's reality and adoption until you can state each one's strongest case, not the majority view or a first impression. The user decides which to adopt.
-- glossary: the gap between a term's general meaning and its project-specific meaning.

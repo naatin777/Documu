@@ -1,4 +1,3 @@
-pub(crate) mod glossary;
 pub(crate) mod schema;
 
 use crate::config::load_config;

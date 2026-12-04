@@ -22,7 +22,6 @@ properties:
       The version of this file format (schema).
       Do not increment it when the content changes; Git manages the content history.
       Increment it only when the structure changes in a backward-incompatible way. It normally remains 1.
-      Version numbers are independent for each document type and are unrelated to the `version` in `glossary.yml`.
     type: integer
     const: 1
   summary:

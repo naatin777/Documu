@@ -13,19 +13,4 @@ pub enum Diagnostic {
     InvalidYaml { path: PathBuf, message: String },
     #[error("{}: is invalid\n{}", path.display(), errors.join("\n"))]
     SchemaMismatch { path: PathBuf, errors: Vec<String> },
-    // glossary
-    #[error("{}: duplicate term name at {location}: {term} (first defined at {first_location})", path.display())]
-    DuplicateTermName {
-        path: PathBuf,
-        term: String,
-        location: String,
-        first_location: String,
-    },
-    #[error("{}: duplicate avoid term at {location}: {term} (first defined at {first_location})", path.display())]
-    DuplicateAvoidTerm {
-        path: PathBuf,
-        term: String,
-        location: String,
-        first_location: String,
-    },
 }
