@@ -10,10 +10,14 @@ pub struct BundledSkill {
 
 pub const SKILLS_DIR: &str = ".agents/skills";
 
-pub const BUNDLED_SKILLS: [BundledSkill; 3] = [
+pub const BUNDLED_SKILLS: [BundledSkill; 4] = [
     BundledSkill {
         name: "creating-documu-docs",
         content: include_str!("../.agents/skills/creating-documu-docs/SKILL.md"),
+    },
+    BundledSkill {
+        name: "developing-with-tdd",
+        content: include_str!("../.agents/skills/developing-with-tdd/SKILL.md"),
     },
     BundledSkill {
         name: "reviewing-documu-docs",

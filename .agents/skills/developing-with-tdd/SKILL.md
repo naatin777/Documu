@@ -1,0 +1,35 @@
+---
+name: developing-with-tdd
+description: Use when adding a feature, changing behavior, or fixing a bug with Test-Driven Development using stacked test/* and impl/* branches.
+---
+
+# Developing with TDD
+
+Separate test authoring (`test/*`) from implementation (`impl/*`) so tests remain an independent check on behavior. Where a project defines a TDD guard (e.g., `.github/workflows/tdd-guard.yml`) or CI workflow, treat those files as the source of truth for protected paths and checks; do not copy their lists here.
+
+## Before writing tests
+
+1. Read relevant `docs/` (`purpose.yml`, `glossary.yml`, active ADRs) and inspect the surface with `documu outline`.
+2. Clarify ambiguous behavior or edge cases with the user before writing tests.
+
+## 1. Red (`test/<topic>`)
+
+1. Branch `test/<topic>` from the default branch (`main`).
+2. Write failing tests (plus minimal public type/signature stubs only if required to compile).
+3. Run the test suite and confirm the new tests fail for the expected reason (missing or wrong behavior, not syntax/import errors or broken unrelated tests).
+4. Open a PR to `main` and get explicit user approval of the tests before implementing.
+
+## 2. Green (`impl/<topic>`)
+
+1. Branch `impl/<topic>` from `test/<topic>`.
+2. Implement the minimal code to make all tests pass.
+3. Do not modify tests or guard-protected files, and do not add test-only production workarounds (such as `cfg!(test)` branches) to pass.
+4. If a test is wrong or incomplete, stop and confirm with the user: fix it on `test/<topic>` first, then rebase `impl/<topic>` onto `test/<topic>`.
+
+## 3. Refactor, review, and merge
+
+1. Refactor while keeping tests green, run `reviewing-code-naming`, and verify the project's CI checks pass.
+2. Open a stacked PR from `impl/<topic>` targeting `test/<topic>`.
+3. Merge `impl/<topic>` into `test/<topic>` first, then merge the now-green `test/<topic>` into `main`.
+
+Skip the `test/*` → `impl/*` split for pure documentation, CI/config, or formatting-only changes with no behavior change.
