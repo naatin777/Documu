@@ -4,6 +4,38 @@ use ast_grep_core::Node;
 use ast_grep_core::source::Doc;
 use ast_grep_language::{LanguageExt, SupportLang};
 
+#[allow(dead_code)]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub(crate) struct RustItem {
+    pub kind: RustItemKind,
+    pub name: String,
+    pub signature: String,
+    pub test_only: bool,
+    pub members: Vec<RustItem>,
+}
+
+#[allow(dead_code)]
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub(crate) enum RustItemKind {
+    Function,
+    Struct,
+    Field,
+    Enum,
+    Variant,
+    TypeAlias,
+    AssociatedType,
+    Const,
+    Static,
+    Trait,
+    Impl,
+    Module,
+}
+
+#[allow(dead_code)]
+pub(crate) fn parse(_source: &str, _scope: OutlineScope) -> Vec<RustItem> {
+    Vec::new()
+}
+
 #[derive(Clone, Copy, Eq, PartialEq)]
 enum MemberVisibility {
     Explicit,
@@ -290,6 +322,319 @@ pub fn create(
             vec![Declaration::new(
                 "pub fn create(project_dir: &Path, docs_dir: &Path) -> Result<()>"
             )]
+        );
+    }
+
+    fn item(kind: RustItemKind, name: &str, members: Vec<RustItem>) -> RustItem {
+        RustItem {
+            kind,
+            name: name.to_string(),
+            signature: String::new(),
+            test_only: false,
+            members,
+        }
+    }
+
+    fn without_signatures(mut items: Vec<RustItem>) -> Vec<RustItem> {
+        for item in &mut items {
+            item.signature = String::new();
+            item.members = without_signatures(std::mem::take(&mut item.members));
+        }
+        items
+    }
+
+    #[test]
+    fn parse_classifies_top_level_items() {
+        let source = r#"
+pub const VERSION: u32 = 1;
+pub static NAME: &str = "documu";
+pub struct UserId(String);
+pub enum Status {
+    Active,
+}
+pub type TaskResult<T> = Result<T, Error>;
+pub trait Install {}
+pub fn activate() {}
+pub mod schema;
+"#;
+
+        let items = parse(source, OutlineScope::Public);
+
+        assert_eq!(
+            without_signatures(items),
+            vec![
+                item(RustItemKind::Const, "VERSION", vec![]),
+                item(RustItemKind::Static, "NAME", vec![]),
+                item(RustItemKind::Struct, "UserId", vec![]),
+                item(
+                    RustItemKind::Enum,
+                    "Status",
+                    vec![item(RustItemKind::Variant, "Active", vec![])],
+                ),
+                item(RustItemKind::TypeAlias, "TaskResult", vec![]),
+                item(RustItemKind::Trait, "Install", vec![]),
+                item(RustItemKind::Function, "activate", vec![]),
+                item(RustItemKind::Module, "schema", vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_nests_struct_fields_including_private_ones() {
+        let source = r#"
+pub struct User {
+    pub name: String,
+    age: u32,
+}
+"#;
+
+        let items = parse(source, OutlineScope::Public);
+
+        assert_eq!(
+            without_signatures(items),
+            vec![item(
+                RustItemKind::Struct,
+                "User",
+                vec![
+                    item(RustItemKind::Field, "name", vec![]),
+                    item(RustItemKind::Field, "age", vec![]),
+                ],
+            )]
+        );
+    }
+
+    #[test]
+    fn parse_nests_trait_members() {
+        let source = r#"
+pub trait Install {
+    fn install(&self);
+    type Error;
+    const MAX: u32;
+}
+"#;
+
+        let items = parse(source, OutlineScope::Public);
+
+        assert_eq!(
+            without_signatures(items),
+            vec![item(
+                RustItemKind::Trait,
+                "Install",
+                vec![
+                    item(RustItemKind::Function, "install", vec![]),
+                    item(RustItemKind::AssociatedType, "Error", vec![]),
+                    item(RustItemKind::Const, "MAX", vec![]),
+                ],
+            )]
+        );
+    }
+
+    #[test]
+    fn parse_nests_inherent_and_trait_impl_members() {
+        let source = r#"
+pub struct Counter(u32);
+
+impl Counter {
+    pub fn new() -> Self {
+        Self(0)
+    }
+}
+
+impl Display for Counter {
+    fn fmt(&self, f: &mut Formatter<'_>) -> fmt::Result {
+        write!(f, "{}", self.0)
+    }
+}
+"#;
+
+        let items = parse(source, OutlineScope::Public);
+
+        assert_eq!(
+            without_signatures(items),
+            vec![
+                item(RustItemKind::Struct, "Counter", vec![]),
+                item(
+                    RustItemKind::Impl,
+                    "Counter",
+                    vec![item(RustItemKind::Function, "new", vec![])],
+                ),
+                item(
+                    RustItemKind::Impl,
+                    "Counter",
+                    vec![item(RustItemKind::Function, "fmt", vec![])],
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_names_impls_after_the_implemented_type_without_generics() {
+        let source = r#"
+pub struct Foo<T>(T);
+
+impl<T> Foo<T> {
+    pub fn new() {}
+}
+
+impl<T> Display for Foo<T> {
+    fn fmt(&self) {}
+}
+"#;
+
+        let items = parse(source, OutlineScope::Public);
+
+        assert_eq!(
+            without_signatures(items),
+            vec![
+                item(RustItemKind::Struct, "Foo", vec![]),
+                item(
+                    RustItemKind::Impl,
+                    "Foo",
+                    vec![item(RustItemKind::Function, "new", vec![])],
+                ),
+                item(
+                    RustItemKind::Impl,
+                    "Foo",
+                    vec![item(RustItemKind::Function, "fmt", vec![])],
+                ),
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_marks_cfg_test_items_and_their_members_as_test_only() {
+        let source = r#"
+#[cfg(test)]
+mod tests {
+    fn helper() {}
+}
+
+fn production() {}
+"#;
+
+        let items = parse(source, OutlineScope::All);
+
+        assert_eq!(
+            without_signatures(items),
+            vec![
+                RustItem {
+                    test_only: true,
+                    ..item(
+                        RustItemKind::Module,
+                        "tests",
+                        vec![RustItem {
+                            test_only: true,
+                            ..item(RustItemKind::Function, "helper", vec![])
+                        }],
+                    )
+                },
+                item(RustItemKind::Function, "production", vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_filters_private_items_in_public_scope() {
+        let source = r#"
+pub fn public_fn() {}
+fn private_fn() {}
+pub struct Pub;
+struct Priv;
+"#;
+
+        let items = parse(source, OutlineScope::Public);
+
+        assert_eq!(
+            without_signatures(items),
+            vec![
+                item(RustItemKind::Function, "public_fn", vec![]),
+                item(RustItemKind::Struct, "Pub", vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_includes_private_items_in_all_scope() {
+        let source = r#"
+pub fn public_fn() {}
+fn private_fn() {}
+pub struct Pub;
+struct Priv;
+"#;
+
+        let items = parse(source, OutlineScope::All);
+
+        assert_eq!(
+            without_signatures(items),
+            vec![
+                item(RustItemKind::Function, "public_fn", vec![]),
+                item(RustItemKind::Function, "private_fn", vec![]),
+                item(RustItemKind::Struct, "Pub", vec![]),
+                item(RustItemKind::Struct, "Priv", vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_omits_memberless_impls_and_inline_modules() {
+        let source = r#"
+pub struct Counter(u32);
+
+impl Counter {
+    fn private_method(&mut self) {}
+}
+
+pub mod empty {}
+
+pub mod schema;
+"#;
+
+        let items = parse(source, OutlineScope::Public);
+
+        assert_eq!(
+            without_signatures(items),
+            vec![
+                item(RustItemKind::Struct, "Counter", vec![]),
+                item(RustItemKind::Module, "schema", vec![]),
+            ]
+        );
+    }
+
+    #[test]
+    fn parse_keeps_signatures_without_member_trailing_commas() {
+        let source = r#"
+pub const VERSION: u32 = 1;
+
+pub fn activate(id: UserId) -> Status {
+    Status::Active
+}
+
+pub struct UserId(String);
+
+pub enum Status {
+    Suspended { reason: String },
+}
+
+pub mod schema;
+"#;
+
+        let items = parse(source, OutlineScope::Public);
+
+        let signatures: Vec<&str> = items.iter().map(|item| item.signature.as_str()).collect();
+        assert_eq!(
+            signatures,
+            vec![
+                "pub const VERSION: u32",
+                "pub fn activate(id: UserId) -> Status",
+                "pub struct UserId(String);",
+                "pub enum Status",
+                "pub mod schema;",
+            ]
+        );
+        let enum_item = &items[3];
+        assert_eq!(
+            enum_item.members[0].signature,
+            "Suspended { reason: String }"
         );
     }
 }
