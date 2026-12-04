@@ -66,13 +66,7 @@ mod tests {
 
         let existing = existing_files_written_by_init(dir.path(), Path::new("docs"));
 
-        assert_eq!(
-            existing,
-            vec![
-                Path::new("docs").join("glossary.yml"),
-                Path::new("docs").join("purpose.yml"),
-            ]
-        );
+        assert_eq!(existing, vec![Path::new("docs").join("purpose.yml")]);
     }
 
     #[test]
@@ -80,13 +74,13 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let docs = dir.path().join("documentation");
         fs::create_dir(&docs).unwrap();
-        fs::write(docs.join("glossary.yml"), "").unwrap();
+        fs::write(docs.join("purpose.yml"), "").unwrap();
 
         let existing = existing_files_written_by_init(dir.path(), Path::new("documentation"));
 
         assert_eq!(
             existing,
-            vec![Path::new("documentation").join("glossary.yml")]
+            vec![Path::new("documentation").join("purpose.yml")]
         );
     }
 }
