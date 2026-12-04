@@ -22,17 +22,24 @@ fn names_prints_public_names_qualified_by_module_path_in_sorted_order() {
     write_project_file(
         project.path(),
         "src/main.rs",
-        "pub fn start() {}\nfn main() {}\n",
+        r#"pub fn start() {}
+fn main() {}
+"#,
     );
     write_project_file(
         project.path(),
         "src/skills.rs",
-        "pub struct BundledSkill;\npub fn install() {}\nfn hidden() {}\n",
+        r#"pub struct BundledSkill;
+pub fn install() {}
+fn hidden() {}
+"#,
     );
     write_project_file(
         project.path(),
         "src/check/mod.rs",
-        "pub mod schema;\npub fn run() {}\n",
+        r#"pub mod schema;
+pub fn run() {}
+"#,
     );
     write_project_file(project.path(), "src/check/schema.rs", "pub fn load() {}\n");
 
@@ -41,7 +48,15 @@ fn names_prints_public_names_qualified_by_module_path_in_sorted_order() {
         .current_dir(project.path())
         .assert()
         .success()
-        .stdout("check::run\ncheck::schema\ncheck::schema::load\nskills::BundledSkill\nskills::install\nstart\n");
+        .stdout(
+            r#"check::run
+check::schema
+check::schema::load
+skills::BundledSkill
+skills::install
+start
+"#,
+        );
 }
 
 #[test]
@@ -50,7 +65,9 @@ fn names_all_includes_private_names() {
     write_project_file(
         project.path(),
         "src/skills.rs",
-        "pub fn install() {}\nfn hidden() {}\n",
+        r#"pub fn install() {}
+fn hidden() {}
+"#,
     );
 
     documu()
@@ -58,7 +75,11 @@ fn names_all_includes_private_names() {
         .current_dir(project.path())
         .assert()
         .success()
-        .stdout("skills::hidden\nskills::install\n");
+        .stdout(
+            r#"skills::hidden
+skills::install
+"#,
+        );
 }
 
 #[test]
@@ -67,7 +88,20 @@ fn names_prints_each_kind_of_item_without_variants_or_fields() {
     write_project_file(
         project.path(),
         "src/skills.rs",
-        "pub const SKILLS_DIR: &str = \".agents/skills\";\npub static COUNT: usize = 0;\npub type Paths = Vec<String>;\npub enum SkillsCommand {\n    Install,\n    Update,\n}\npub struct BundledSkill {\n    pub name: String,\n}\npub trait Install {\n    fn install(&self);\n}\n",
+        r#"pub const SKILLS_DIR: &str = ".agents/skills";
+pub static COUNT: usize = 0;
+pub type Paths = Vec<String>;
+pub enum SkillsCommand {
+    Install,
+    Update,
+}
+pub struct BundledSkill {
+    pub name: String,
+}
+pub trait Install {
+    fn install(&self);
+}
+"#,
     );
 
     documu()
@@ -75,7 +109,16 @@ fn names_prints_each_kind_of_item_without_variants_or_fields() {
         .current_dir(project.path())
         .assert()
         .success()
-        .stdout("skills::BundledSkill\nskills::COUNT\nskills::Install\nskills::Install::install\nskills::Paths\nskills::SKILLS_DIR\nskills::SkillsCommand\n");
+        .stdout(
+            r#"skills::BundledSkill
+skills::COUNT
+skills::Install
+skills::Install::install
+skills::Paths
+skills::SKILLS_DIR
+skills::SkillsCommand
+"#,
+        );
 }
 
 #[test]
@@ -84,7 +127,19 @@ fn names_qualifies_methods_by_their_type_including_trait_implementations() {
     write_project_file(
         project.path(),
         "src/skills.rs",
-        "use std::fmt;\n\npub struct BundledSkill;\n\nimpl BundledSkill {\n    pub fn new() -> Self { BundledSkill }\n    fn helper(&self) {}\n}\n\nimpl fmt::Display for BundledSkill {\n    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, \"skill\") }\n}\n",
+        r#"use std::fmt;
+
+pub struct BundledSkill;
+
+impl BundledSkill {
+    pub fn new() -> Self { BundledSkill }
+    fn helper(&self) {}
+}
+
+impl fmt::Display for BundledSkill {
+    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, "skill") }
+}
+"#,
     );
 
     documu()
@@ -92,7 +147,12 @@ fn names_qualifies_methods_by_their_type_including_trait_implementations() {
         .current_dir(project.path())
         .assert()
         .success()
-        .stdout("skills::BundledSkill\nskills::BundledSkill::fmt\nskills::BundledSkill::new\n");
+        .stdout(
+            r#"skills::BundledSkill
+skills::BundledSkill::fmt
+skills::BundledSkill::new
+"#,
+        );
 }
 
 #[test]
@@ -101,7 +161,10 @@ fn names_qualifies_items_in_inline_modules() {
     write_project_file(
         project.path(),
         "src/skills.rs",
-        "pub mod inner {\n    pub fn deep() {}\n}\n",
+        r#"pub mod inner {
+    pub fn deep() {}
+}
+"#,
     );
 
     documu()
@@ -109,7 +172,11 @@ fn names_qualifies_items_in_inline_modules() {
         .current_dir(project.path())
         .assert()
         .success()
-        .stdout("skills::inner\nskills::inner::deep\n");
+        .stdout(
+            r#"skills::inner
+skills::inner::deep
+"#,
+        );
 }
 
 #[test]
@@ -118,7 +185,16 @@ fn names_excludes_tests_directory_and_cfg_test_modules_even_with_all() {
     write_project_file(
         project.path(),
         "src/skills.rs",
-        "pub fn install() {}\n\n#[cfg(test)]\nmod tests {\n    pub fn fixture() {}\n\n    #[test]\n    fn installs() {}\n}\n",
+        r#"pub fn install() {}
+
+#[cfg(test)]
+mod tests {
+    pub fn fixture() {}
+
+    #[test]
+    fn installs() {}
+}
+"#,
     );
     write_project_file(project.path(), "tests/cli.rs", "pub fn documu() {}\n");
 
