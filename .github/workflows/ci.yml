@@ -30,3 +30,30 @@ jobs:
 
       - name: Check documentation
         run: cargo run --locked -- check
+
+  coverage:
+    name: Coverage
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v7
+
+      - name: Install Rust toolchain
+        run: rustup toolchain install stable --profile minimal --component llvm-tools-preview
+
+      - name: Install cargo-llvm-cov
+        uses: taiki-e/install-action@cargo-llvm-cov
+
+      - name: Generate coverage reports
+        run: |
+          mkdir -p coverage
+          cargo llvm-cov --locked --workspace --all-targets --all-features --lcov --output-path coverage/lcov.info
+          cargo llvm-cov report --locked --html --output-dir coverage
+          cargo llvm-cov report --locked
+
+      - name: Upload coverage reports
+        uses: actions/upload-artifact@v7
+        with:
+          name: coverage-report
+          path: coverage/
+          retention-days: 14
