@@ -23,3 +23,4 @@ alternatives:
     reason: 日本語のtermを正本として残しつつコード表記を一意に定められるが、termと別名の2つを管理するコストが増える。term自体をコードの言語で書けば別名は不要になるため
   - alternative: 言語の規約を持たない
     reason: docsの説明文の言語に引きずられてtermが書かれ、コードの言語とずれたときに命名の一致を検証できなくなる。実際にこの状態で事故が起きたため
+superseded_by: 2026-12-04-remove-glossary-and-use-code-names-as-vocabulary.yml
