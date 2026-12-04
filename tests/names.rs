@@ -1,4 +1,5 @@
 use assert_cmd::Command;
+use indoc::indoc;
 use predicates::prelude::*;
 use std::fs;
 use std::path::Path;
@@ -22,24 +23,27 @@ fn names_prints_public_names_qualified_by_module_path_in_sorted_order() {
     write_project_file(
         project.path(),
         "src/main.rs",
-        r#"pub fn start() {}
-fn main() {}
-"#,
+        indoc! {r#"
+            pub fn start() {}
+            fn main() {}
+        "#},
     );
     write_project_file(
         project.path(),
         "src/skills.rs",
-        r#"pub struct BundledSkill;
-pub fn install() {}
-fn hidden() {}
-"#,
+        indoc! {r#"
+            pub struct BundledSkill;
+            pub fn install() {}
+            fn hidden() {}
+        "#},
     );
     write_project_file(
         project.path(),
         "src/check/mod.rs",
-        r#"pub mod schema;
-pub fn run() {}
-"#,
+        indoc! {r#"
+            pub mod schema;
+            pub fn run() {}
+        "#},
     );
     write_project_file(project.path(), "src/check/schema.rs", "pub fn load() {}\n");
 
@@ -48,15 +52,14 @@ pub fn run() {}
         .current_dir(project.path())
         .assert()
         .success()
-        .stdout(
-            r#"check::run
-check::schema
-check::schema::load
-skills::BundledSkill
-skills::install
-start
-"#,
-        );
+        .stdout(indoc! {r#"
+            check::run
+            check::schema
+            check::schema::load
+            skills::BundledSkill
+            skills::install
+            start
+        "#});
 }
 
 #[test]
@@ -65,9 +68,10 @@ fn names_all_includes_private_names() {
     write_project_file(
         project.path(),
         "src/skills.rs",
-        r#"pub fn install() {}
-fn hidden() {}
-"#,
+        indoc! {r#"
+            pub fn install() {}
+            fn hidden() {}
+        "#},
     );
 
     documu()
@@ -75,11 +79,10 @@ fn hidden() {}
         .current_dir(project.path())
         .assert()
         .success()
-        .stdout(
-            r#"skills::hidden
-skills::install
-"#,
-        );
+        .stdout(indoc! {r#"
+            skills::hidden
+            skills::install
+        "#});
 }
 
 #[test]
@@ -88,20 +91,21 @@ fn names_prints_each_kind_of_item_without_variants_or_fields() {
     write_project_file(
         project.path(),
         "src/skills.rs",
-        r#"pub const SKILLS_DIR: &str = ".agents/skills";
-pub static COUNT: usize = 0;
-pub type Paths = Vec<String>;
-pub enum SkillsCommand {
-    Install,
-    Update,
-}
-pub struct BundledSkill {
-    pub name: String,
-}
-pub trait Install {
-    fn install(&self);
-}
-"#,
+        indoc! {r#"
+            pub const SKILLS_DIR: &str = ".agents/skills";
+            pub static COUNT: usize = 0;
+            pub type Paths = Vec<String>;
+            pub enum SkillsCommand {
+                Install,
+                Update,
+            }
+            pub struct BundledSkill {
+                pub name: String,
+            }
+            pub trait Install {
+                fn install(&self);
+            }
+        "#},
     );
 
     documu()
@@ -109,16 +113,15 @@ pub trait Install {
         .current_dir(project.path())
         .assert()
         .success()
-        .stdout(
-            r#"skills::BundledSkill
-skills::COUNT
-skills::Install
-skills::Install::install
-skills::Paths
-skills::SKILLS_DIR
-skills::SkillsCommand
-"#,
-        );
+        .stdout(indoc! {r#"
+            skills::BundledSkill
+            skills::COUNT
+            skills::Install
+            skills::Install::install
+            skills::Paths
+            skills::SKILLS_DIR
+            skills::SkillsCommand
+        "#});
 }
 
 #[test]
@@ -127,19 +130,20 @@ fn names_qualifies_methods_by_their_type_including_trait_implementations() {
     write_project_file(
         project.path(),
         "src/skills.rs",
-        r#"use std::fmt;
+        indoc! {r#"
+            use std::fmt;
 
-pub struct BundledSkill;
+            pub struct BundledSkill;
 
-impl BundledSkill {
-    pub fn new() -> Self { BundledSkill }
-    fn helper(&self) {}
-}
+            impl BundledSkill {
+                pub fn new() -> Self { BundledSkill }
+                fn helper(&self) {}
+            }
 
-impl fmt::Display for BundledSkill {
-    fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, "skill") }
-}
-"#,
+            impl fmt::Display for BundledSkill {
+                fn fmt(&self, f: &mut fmt::Formatter) -> fmt::Result { write!(f, "skill") }
+            }
+        "#},
     );
 
     documu()
@@ -147,12 +151,11 @@ impl fmt::Display for BundledSkill {
         .current_dir(project.path())
         .assert()
         .success()
-        .stdout(
-            r#"skills::BundledSkill
-skills::BundledSkill::fmt
-skills::BundledSkill::new
-"#,
-        );
+        .stdout(indoc! {r#"
+            skills::BundledSkill
+            skills::BundledSkill::fmt
+            skills::BundledSkill::new
+        "#});
 }
 
 #[test]
@@ -161,10 +164,11 @@ fn names_qualifies_items_in_inline_modules() {
     write_project_file(
         project.path(),
         "src/skills.rs",
-        r#"pub mod inner {
-    pub fn deep() {}
-}
-"#,
+        indoc! {r#"
+            pub mod inner {
+                pub fn deep() {}
+            }
+        "#},
     );
 
     documu()
@@ -172,11 +176,10 @@ fn names_qualifies_items_in_inline_modules() {
         .current_dir(project.path())
         .assert()
         .success()
-        .stdout(
-            r#"skills::inner
-skills::inner::deep
-"#,
-        );
+        .stdout(indoc! {r#"
+            skills::inner
+            skills::inner::deep
+        "#});
 }
 
 #[test]
@@ -185,16 +188,17 @@ fn names_excludes_tests_directory_and_cfg_test_modules_even_with_all() {
     write_project_file(
         project.path(),
         "src/skills.rs",
-        r#"pub fn install() {}
+        indoc! {r#"
+            pub fn install() {}
 
-#[cfg(test)]
-mod tests {
-    pub fn fixture() {}
+            #[cfg(test)]
+            mod tests {
+                pub fn fixture() {}
 
-    #[test]
-    fn installs() {}
-}
-"#,
+                #[test]
+                fn installs() {}
+            }
+        "#},
     );
     write_project_file(project.path(), "tests/cli.rs", "pub fn documu() {}\n");
 

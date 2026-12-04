@@ -26,5 +26,6 @@ tree-sitter-typescript = "=0.23.2"
 
 [dev-dependencies]
 assert_cmd = "=2.2.2"
+indoc = "=2.0.8"
 predicates = "=3.1.4"
 tempfile = "=3.27.0"
