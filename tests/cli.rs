@@ -91,7 +91,7 @@ fn init_preserves_existing_files_when_they_exist() {
 }
 
 #[test]
-fn init_does_not_create_glossary_yml() {
+fn init_creates_exactly_the_document_scaffold() {
     let project = TempDir::new().unwrap();
 
     documu()
@@ -100,30 +100,24 @@ fn init_does_not_create_glossary_yml() {
         .assert()
         .success();
 
-    assert!(project.path().join("docs/purpose.yml").exists());
-    assert!(!project.path().join("docs/glossary.yml").exists());
+    let mut created: Vec<String> = fs::read_dir(project.path().join("docs"))
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    created.sort();
+    assert_eq!(created, vec!["adr", "purpose.yml"]);
 }
 
 #[test]
-fn check_passes_even_when_a_glossary_file_is_present() {
+fn check_ignores_files_that_are_not_document_types() {
     let project = create_valid_project();
-    write_project_file(
-        project.path(),
-        "docs/glossary.yml",
-        "not a valid glossary
-",
-    );
+    write_project_file(project.path(), "docs/notes.yml", "any content\n");
 
     documu()
         .arg("check")
         .current_dir(project.path())
         .assert()
         .success();
-}
-
-#[test]
-fn schema_glossary_is_not_a_subcommand() {
-    documu().args(["schema", "glossary"]).assert().failure();
 }
 
 #[test]

@@ -61,7 +61,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let docs = dir.path().join("docs");
         fs::create_dir(&docs).unwrap();
-        fs::write(docs.join("glossary.yml"), "").unwrap();
+        fs::write(docs.join("notes.yml"), "").unwrap();
         fs::write(docs.join("purpose.yml"), "").unwrap();
 
         let existing = existing_files_written_by_init(dir.path(), Path::new("docs"));
