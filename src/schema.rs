@@ -39,7 +39,6 @@ mod tests {
     #[test]
     fn returns_schema_for_each_type() {
         assert_eq!(SchemaType::Purpose.yaml(), PURPOSE_SCHEMA_YAML);
-        assert_eq!(SchemaType::Glossary.yaml(), GLOSSARY_SCHEMA_YAML);
         assert_eq!(SchemaType::Adr.yaml(), ADR_SCHEMA_YAML);
     }
 

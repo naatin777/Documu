@@ -110,7 +110,7 @@ mod tests {
         assert!(
             dir.path()
                 .join("docs/guides")
-                .join(GLOSSARY_FILE_NAME)
+                .join(PURPOSE_FILE_NAME)
                 .exists()
         );
     }
@@ -120,7 +120,7 @@ mod tests {
         let dir = tempfile::tempdir().unwrap();
         let docs = dir.path().join("docs");
         fs::create_dir(&docs).unwrap();
-        let path = docs.join(GLOSSARY_FILE_NAME);
+        let path = docs.join(PURPOSE_FILE_NAME);
         fs::write(&path, "existing").unwrap();
 
         let error = create_docs_scaffold(dir.path(), Path::new("docs")).unwrap_err();

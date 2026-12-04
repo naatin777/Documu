@@ -166,11 +166,7 @@ mod tests {
 
     #[test]
     fn parses_schema_command() {
-        for (argument, expected) in [
-            ("purpose", SchemaType::Purpose),
-            ("glossary", SchemaType::Glossary),
-            ("adr", SchemaType::Adr),
-        ] {
+        for (argument, expected) in [("purpose", SchemaType::Purpose), ("adr", SchemaType::Adr)] {
             let cli = Cli::try_parse_from(["documu", "schema", argument]).unwrap();
 
             match cli.command {

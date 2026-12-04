@@ -109,13 +109,10 @@ pub(crate) fn parse_yaml(content: &str) -> Result<Value, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::check::glossary::validate_uniqueness;
-    use crate::docs::{ADR_SCHEMA_YAML, GLOSSARY_SCHEMA_YAML, PURPOSE_SCHEMA_YAML};
+    use crate::docs::{ADR_SCHEMA_YAML, PURPOSE_SCHEMA_YAML};
     use std::fs;
 
     const VALID_PURPOSE: &str = "version: 1\nsummary: sum\naudience: aud\nproblem:\n  failures:\n    - fail\n  root_cause: cause\n  existing_limits:\n    - approach: app\n      limitation: lim\ntarget:\n  change: ch\n  criteria:\n    - crit\nnon_goals:\n    - ng\n";
-
-    const VALID_GLOSSARY: &str = "version: 1\nterms:\n  - term: Documu\n    definition: CLI tool\n";
 
     const VALID_ADR: &str = "version: 1\ntitle: YAML over Markdown\ncontext: need structure\ndecision: use YAML\nconsequences:\n  positive:\n    - validatable\n  negative:\n    - verbose\nalternatives:\n  - alternative: Markdown\n    reason: no schema\n";
 
@@ -123,17 +120,6 @@ mod tests {
         validate_document(content, PURPOSE_SCHEMA_YAML, None, Path::new("test.yml"))
             .map(|_| ())
             .map_err(|diagnostics| join_diagnostics(&diagnostics))
-    }
-
-    fn validate_glossary(content: &str) -> Result<(), String> {
-        validate_document(
-            content,
-            GLOSSARY_SCHEMA_YAML,
-            Some(validate_uniqueness),
-            Path::new("test.yml"),
-        )
-        .map(|_| ())
-        .map_err(|diagnostics| join_diagnostics(&diagnostics))
     }
 
     fn validate_adr(content: &str) -> Result<(), String> {
@@ -239,114 +225,6 @@ mod tests {
         let value = parse_yaml("value: 1000\n").unwrap();
 
         assert_eq!(value["value"], Value::from(1000));
-    }
-
-    #[test]
-    fn valid_glossary_passes() {
-        validate_glossary(VALID_GLOSSARY).unwrap();
-    }
-
-    #[test]
-    fn glossary_with_avoid_terms_passes() {
-        let with_avoid_terms = "version: 1\nterms:\n  - term: check\n    definition: command\n    avoid_terms:\n      - term: validate\n        reason: too narrow\n";
-
-        validate_glossary(with_avoid_terms).unwrap();
-    }
-
-    #[test]
-    fn empty_glossary_content_fails() {
-        assert!(validate_glossary("").is_err());
-    }
-
-    #[test]
-    fn missing_glossary_terms_fails() {
-        assert!(validate_glossary("version: 1\n").is_err());
-    }
-
-    #[test]
-    fn empty_glossary_terms_passes() {
-        validate_glossary("version: 1\nterms: []\n").unwrap();
-    }
-
-    #[test]
-    fn term_without_definition_fails() {
-        let missing_definition = "version: 1\nterms:\n  - term: Documu\n";
-
-        let error = validate_glossary(missing_definition).unwrap_err();
-
-        assert!(error.to_string().contains("definition"));
-    }
-
-    #[test]
-    fn term_with_scalar_value_fails() {
-        let scalar_term = "version: 1\nterms:\n  - Documu\n";
-
-        assert!(validate_glossary(scalar_term).is_err());
-    }
-
-    #[test]
-    fn unknown_term_field_fails() {
-        let unknown = VALID_GLOSSARY.replace(
-            "    definition: CLI tool\n",
-            "    definition: CLI tool\n    unknown: x\n",
-        );
-
-        assert!(validate_glossary(&unknown).is_err());
-    }
-
-    #[test]
-    fn blank_term_name_fails() {
-        let blank_term = "version: 1\nterms:\n  - term: ' '\n    definition: x\n";
-
-        assert!(validate_glossary(blank_term).is_err());
-    }
-
-    #[test]
-    fn empty_avoid_terms_fails() {
-        let empty_avoid_terms = VALID_GLOSSARY.replace(
-            "    definition: CLI tool\n",
-            "    definition: CLI tool\n    avoid_terms: []\n",
-        );
-
-        assert!(validate_glossary(&empty_avoid_terms).is_err());
-    }
-
-    #[test]
-    fn blank_avoid_term_reason_fails() {
-        let blank_reason = VALID_GLOSSARY.replace(
-            "    definition: CLI tool\n",
-            "    definition: CLI tool\n    avoid_terms:\n      - term: old\n        reason: ' '\n",
-        );
-
-        assert!(validate_glossary(&blank_reason).is_err());
-    }
-
-    #[test]
-    fn boolean_avoid_term_fails() {
-        let boolean_avoid_term = "version: 1\nterms:\n  - term: check\n    definition: command\n    avoid_terms:\n      - term: true\n        reason: confusing\n";
-
-        assert!(validate_glossary(boolean_avoid_term).is_err());
-    }
-
-    #[test]
-    fn mapping_glossary_terms_fail() {
-        let mapping_terms = "version: 1\nterms:\n  Documu:\n    definition: CLI tool\n";
-
-        assert!(validate_glossary(mapping_terms).is_err());
-    }
-
-    #[test]
-    fn boolean_term_name_fails() {
-        let boolean_term = "version: 1\nterms:\n  - term: true\n    definition: x\n";
-
-        assert!(validate_glossary(boolean_term).is_err());
-    }
-
-    #[test]
-    fn wrong_glossary_version_fails() {
-        let wrong = VALID_GLOSSARY.replace("version: 1", "version: 2");
-
-        assert!(validate_glossary(&wrong).is_err());
     }
 
     #[test]
