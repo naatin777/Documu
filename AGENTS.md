@@ -25,7 +25,7 @@
 - PR Titleは何をしたかを記述する
 - PRは`.github/pull_request_template.md`に従う
 - squashマージのcommit subjectは`(#N)`付きにする。`--subject`を指定する場合はPR番号を自分で含める
-- Branch名は`<種類>/<内容>`形式にする
+- Branch名は`<種類>/<内容>`形式にする（TDDなので`test/<内容>`でテストを書き、そこから`impl/<内容>`を切って実装する）
 
 ## Available Skills
 
