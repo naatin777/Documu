@@ -131,25 +131,51 @@ fn collect(
     let source_files = files::collect_source_files(project_dir, paths)?;
     let mut outlines = Vec::new();
     for file in source_files {
-        let source = fs::read_to_string(&file.path)?;
-        let mut declarations = file.language.extract(&source, scope);
-        if include_highlighting {
-            highlight::highlight_declarations(&mut declarations, &source, file.language);
+        if let Some(outline) = read_file_outline(&file, project_dir, scope, include_highlighting)? {
+            outlines.push(outline);
         }
-        if declarations.is_empty() {
-            continue;
-        }
-        let display_path = file
-            .path
-            .strip_prefix(project_dir)
-            .unwrap_or(&file.path)
-            .to_path_buf();
-        outlines.push(FileOutline {
-            path: display_path,
-            declarations,
-        });
     }
     Ok(outlines)
+}
+
+fn read_file_outline(
+    file: &files::SourceFile,
+    project_dir: &Path,
+    scope: OutlineScope,
+    include_highlighting: bool,
+) -> Result<Option<FileOutline>> {
+    let source = fs::read_to_string(&file.path)?;
+    Ok(build_file_outline(
+        file,
+        &source,
+        project_dir,
+        scope,
+        include_highlighting,
+    ))
+}
+
+fn build_file_outline(
+    file: &files::SourceFile,
+    source: &str,
+    project_dir: &Path,
+    scope: OutlineScope,
+    include_highlighting: bool,
+) -> Option<FileOutline> {
+    let mut declarations = file.language.extract(source, scope);
+    if include_highlighting {
+        highlight::highlight_declarations(&mut declarations, source, file.language);
+    }
+    if declarations.is_empty() {
+        return None;
+    }
+    Some(FileOutline {
+        path: path_for_display(&file.path, project_dir),
+        declarations,
+    })
+}
+
+fn path_for_display(path: &Path, project_dir: &Path) -> PathBuf {
+    path.strip_prefix(project_dir).unwrap_or(path).to_path_buf()
 }
 
 #[cfg(test)]
