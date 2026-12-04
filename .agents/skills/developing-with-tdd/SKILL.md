@@ -11,6 +11,8 @@ Separate test authoring (`test/*`) from implementation (`impl/*`) so tests remai
 
 1. Read relevant `docs/` (`purpose.yml`, `glossary.yml`, active ADRs) and inspect the surface with `documu outline`.
 2. Clarify ambiguous behavior or edge cases with the user before writing tests.
+3. Design the interface the tests will exercise and agree on it with the user: the types and functions the change adds or changes (names, parameters, return types, and the module each belongs to) and how they connect to existing code. Present a short sketch, not finished code.
+4. If the change would duplicate existing logic or does not fit the current structure, propose a preparatory refactoring and run it as its own `test/*` → `impl/*` cycle first.
 
 ## 1. Red (`test/<topic>`)
 
@@ -24,7 +26,7 @@ Separate test authoring (`test/*`) from implementation (`impl/*`) so tests remai
 1. Branch `impl/<topic>` from `test/<topic>`.
 2. Implement the minimal code to make all tests pass.
 3. Do not modify tests or guard-protected files, and do not add test-only production workarounds (such as `cfg!(test)` branches) to pass.
-4. If a test is wrong or incomplete, stop and confirm with the user: fix it on `test/<topic>` first, then rebase `impl/<topic>` onto `test/<topic>`.
+4. If a test or the agreed interface turns out wrong or insufficient during implementation, stop and confirm with the user. Fix it on `test/<topic>` and rebase `impl/<topic>` onto it, as many times as needed. Never put test changes in `impl/<topic>`.
 
 ## 3. Refactor, review, and merge
 
