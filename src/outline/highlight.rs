@@ -135,16 +135,12 @@ const SWIFT_EXTRA_QUERY: &str = r#"
 "#;
 
 pub(super) struct HighlightMap {
-    byte_roles: Vec<Option<(SyntaxRole, u8)>>,
+    byte_roles: Vec<Option<SyntaxRole>>,
 }
 
 impl HighlightMap {
-    fn role_at(&self, index: usize) -> Option<SyntaxRole> {
-        self.byte_roles
-            .get(index)
-            .copied()
-            .flatten()
-            .map(|(role, _)| role)
+    fn role_at(&self, byte_index: usize) -> Option<SyntaxRole> {
+        self.byte_roles.get(byte_index).copied().flatten()
     }
 }
 
@@ -157,9 +153,9 @@ pub(super) fn highlight_declarations(
         return;
     };
     let source_tokens = SourceTokens::new(source);
-    let mut cursor = 0;
+    let mut token_cursor = 0;
     for declaration in declarations {
-        highlight_declaration(declaration, &source_tokens, &highlights, &mut cursor);
+        highlight_declaration(declaration, &source_tokens, &highlights, &mut token_cursor);
     }
 }
 
@@ -167,14 +163,18 @@ fn highlight_declaration(
     declaration: &mut Declaration,
     source_tokens: &SourceTokens<'_>,
     highlights: &HighlightMap,
-    cursor: &mut usize,
+    token_cursor: &mut usize,
 ) {
-    if let Some(spans) = align_signature(&declaration.signature, source_tokens, highlights, cursor)
-    {
+    if let Some(spans) = align_signature(
+        &declaration.signature,
+        source_tokens,
+        highlights,
+        token_cursor,
+    ) {
         declaration.signature.spans = spans;
     }
     for member in &mut declaration.members {
-        highlight_declaration(member, source_tokens, highlights, cursor);
+        highlight_declaration(member, source_tokens, highlights, token_cursor);
     }
 }
 
@@ -182,15 +182,19 @@ fn align_signature(
     signature: &Signature,
     source_tokens: &SourceTokens<'_>,
     highlights: &HighlightMap,
-    cursor: &mut usize,
+    token_cursor: &mut usize,
 ) -> Option<Vec<SignatureSpan>> {
     let signature_tokens = lex_tokens(signature.text());
     if signature_tokens.is_empty() {
         return None;
     }
-    let source_indices =
-        find_token_subsequence(source_tokens, signature.text(), &signature_tokens, *cursor)?;
-    *cursor = source_indices.last().copied().unwrap_or(*cursor) + 1;
+    let source_indices = find_token_subsequence(
+        source_tokens,
+        signature.text(),
+        &signature_tokens,
+        *token_cursor,
+    )?;
+    *token_cursor = source_indices.last().copied().unwrap_or(*token_cursor) + 1;
 
     let mut spans = Vec::new();
     for (signature_token, source_index) in signature_tokens.iter().zip(source_indices.iter()) {
@@ -217,16 +221,18 @@ fn push_span(spans: &mut Vec<SignatureSpan>, start: usize, end: usize, role: Syn
     });
 }
 
+type TokenIndices = Vec<usize>;
+
 fn find_token_subsequence(
     source_tokens: &SourceTokens<'_>,
     signature: &str,
     signature_tokens: &[LexToken],
-    cursor: usize,
-) -> Option<Vec<usize>> {
+    token_cursor: usize,
+) -> Option<TokenIndices> {
     let first = token_text(signature, signature_tokens[0]);
     let starts = source_tokens.positions.get(first)?;
     let mut best: Option<(usize, usize, Vec<usize>)> = None;
-    for &start in starts.iter().filter(|start| **start >= cursor) {
+    for &start in starts.iter().filter(|start| **start >= token_cursor) {
         let mut indices = vec![start];
         let mut current = start;
         let mut matched = true;
@@ -270,7 +276,7 @@ fn token_text(text: &str, token: LexToken) -> &str {
 
 struct SourceTokens<'a> {
     tokens: Vec<LexToken>,
-    positions: HashMap<&'a str, Vec<usize>>,
+    positions: HashMap<&'a str, TokenIndices>,
 }
 
 impl<'a> SourceTokens<'a> {
@@ -349,31 +355,49 @@ impl HighlightMap {
         let query = highlight_query(language);
         let mut cursor = QueryCursor::new();
         let mut matches = cursor.captures(query, tree.root_node(), source.as_bytes());
-        let mut byte_roles = vec![None; source.len()];
+        let mut byte_highlights = vec![None; source.len()];
         while let Some((query_match, capture_index)) = matches.next() {
             let capture = query_match.captures()[*capture_index];
             let capture_name = query.capture_names()[capture.index as usize];
-            let Some((role, priority)) = capture_role(capture_name) else {
+            let Some(highlight) = capture_highlight(capture_name) else {
                 continue;
             };
-            for byte_role in byte_roles
+            for byte_highlight in byte_highlights
                 .iter_mut()
                 .take(capture.node.end_byte())
                 .skip(capture.node.start_byte())
             {
-                let replaces_existing = byte_role.is_none_or(|(_, existing)| priority >= existing);
+                let replaces_existing = byte_highlight.is_none_or(|existing: CaptureHighlight| {
+                    highlight.priority >= existing.priority
+                });
                 if replaces_existing {
-                    *byte_role = Some((role, priority));
+                    *byte_highlight = Some(highlight);
                 }
             }
         }
+        let byte_roles = byte_highlights
+            .into_iter()
+            .map(|highlight| highlight.map(|highlight| highlight.role))
+            .collect();
         Some(Self { byte_roles })
     }
 }
 
-fn capture_role(capture_name: &str) -> Option<(SyntaxRole, u8)> {
+#[derive(Clone, Copy)]
+struct CaptureHighlight {
+    role: SyntaxRole,
+    priority: u8,
+}
+
+impl CaptureHighlight {
+    fn new(role: SyntaxRole, priority: u8) -> Self {
+        Self { role, priority }
+    }
+}
+
+fn capture_highlight(capture_name: &str) -> Option<CaptureHighlight> {
     if matches!(capture_name, "attribute" | "annotation") {
-        return Some((SyntaxRole::Annotation, 80));
+        return Some(CaptureHighlight::new(SyntaxRole::Annotation, 80));
     }
     if capture_name.starts_with("keyword")
         || matches!(
@@ -381,16 +405,16 @@ fn capture_role(capture_name: &str) -> Option<(SyntaxRole, u8)> {
             "conditional" | "exception" | "include" | "repeat"
         )
     {
-        return Some((SyntaxRole::Keyword, 70));
+        return Some(CaptureHighlight::new(SyntaxRole::Keyword, 70));
     }
     if capture_name.starts_with("function") {
-        return Some((SyntaxRole::Function, 60));
+        return Some(CaptureHighlight::new(SyntaxRole::Function, 60));
     }
     if capture_name.starts_with("type") || capture_name == "namespace" {
-        return Some((SyntaxRole::Type, 50));
+        return Some(CaptureHighlight::new(SyntaxRole::Type, 50));
     }
     if capture_name.starts_with("constant") && !capture_name.starts_with("constant.builtin") {
-        return Some((SyntaxRole::Constant, 45));
+        return Some(CaptureHighlight::new(SyntaxRole::Constant, 45));
     }
     if capture_name.starts_with("string")
         || capture_name.starts_with("character")
@@ -400,13 +424,13 @@ fn capture_role(capture_name: &str) -> Option<(SyntaxRole, u8)> {
             "boolean" | "constant.builtin" | "escape" | "float" | "none"
         )
     {
-        return Some((SyntaxRole::Literal, 40));
+        return Some(CaptureHighlight::new(SyntaxRole::Literal, 40));
     }
     if capture_name.starts_with("punctuation") || capture_name == "operator" {
-        return Some((SyntaxRole::Punctuation, 30));
+        return Some(CaptureHighlight::new(SyntaxRole::Punctuation, 30));
     }
     if capture_name.starts_with("comment") {
-        return Some((SyntaxRole::Punctuation, 20));
+        return Some(CaptureHighlight::new(SyntaxRole::Punctuation, 20));
     }
     None
 }

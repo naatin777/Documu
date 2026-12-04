@@ -12,7 +12,7 @@ pub const GLOSSARY_SCHEMA_YAML: &str = include_str!("../schemas/glossary.schema.
 pub const PURPOSE_SCHEMA_YAML: &str = include_str!("../schemas/purpose.schema.yaml");
 pub const ADR_SCHEMA_YAML: &str = include_str!("../schemas/adr.schema.yaml");
 
-pub type SemanticValidate = fn(&Value, &Path) -> Vec<Diagnostic>;
+pub type SemanticValidator = fn(&Value, &Path) -> Vec<Diagnostic>;
 
 #[derive(Clone, Copy)]
 pub enum DocumentLocation {
@@ -23,24 +23,24 @@ pub enum DocumentLocation {
 pub struct DocumentType {
     pub location: DocumentLocation,
     pub schema_yaml: &'static str,
-    pub semantic_validate: Option<SemanticValidate>,
+    pub semantic_validator: Option<SemanticValidator>,
 }
 
 pub const DOCUMENT_TYPES: [DocumentType; 3] = [
     DocumentType {
         location: DocumentLocation::File(GLOSSARY_FILE_NAME),
         schema_yaml: GLOSSARY_SCHEMA_YAML,
-        semantic_validate: Some(crate::check::glossary::validate_uniqueness),
+        semantic_validator: Some(crate::check::glossary::validate_uniqueness),
     },
     DocumentType {
         location: DocumentLocation::File(PURPOSE_FILE_NAME),
         schema_yaml: PURPOSE_SCHEMA_YAML,
-        semantic_validate: None,
+        semantic_validator: None,
     },
     DocumentType {
         location: DocumentLocation::Dir(ADR_DIR_NAME),
         schema_yaml: ADR_SCHEMA_YAML,
-        semantic_validate: None,
+        semantic_validator: None,
     },
 ];
 

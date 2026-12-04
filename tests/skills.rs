@@ -8,7 +8,7 @@ fn documu() -> Command {
     Command::cargo_bin("documu").unwrap()
 }
 
-fn bundled_skill(name: &str) -> String {
+fn bundled_skill_content(name: &str) -> String {
     let path = Path::new(env!("CARGO_MANIFEST_DIR"))
         .join(".agents/skills")
         .join(name)
@@ -16,7 +16,7 @@ fn bundled_skill(name: &str) -> String {
     fs::read_to_string(path).unwrap()
 }
 
-fn installed_skill(project: &TempDir, name: &str) -> PathBuf {
+fn installed_skill_path(project: &TempDir, name: &str) -> PathBuf {
     project
         .path()
         .join(".agents/skills")
@@ -53,8 +53,8 @@ fn skills_install_writes_bundled_skills() {
 
     for name in bundled_skill_names() {
         assert_eq!(
-            fs::read_to_string(installed_skill(&project, &name)).unwrap(),
-            bundled_skill(&name)
+            fs::read_to_string(installed_skill_path(&project, &name)).unwrap(),
+            bundled_skill_content(&name)
         );
     }
 }
@@ -62,7 +62,7 @@ fn skills_install_writes_bundled_skills() {
 #[test]
 fn skills_install_fails_when_a_skill_file_exists() {
     let project = TempDir::new().unwrap();
-    let existing = installed_skill(&project, "creating-documu-docs");
+    let existing = installed_skill_path(&project, "creating-documu-docs");
     fs::create_dir_all(existing.parent().unwrap()).unwrap();
     fs::write(&existing, "edited").unwrap();
 
@@ -74,16 +74,16 @@ fn skills_install_fails_when_a_skill_file_exists() {
         .stderr(predicate::str::contains("creating-documu-docs"));
 
     assert_eq!(fs::read_to_string(&existing).unwrap(), "edited");
-    assert!(!installed_skill(&project, "reviewing-documu-docs").exists());
+    assert!(!installed_skill_path(&project, "reviewing-documu-docs").exists());
 }
 
 #[test]
 fn skills_update_overwrites_bundled_skills() {
     let project = TempDir::new().unwrap();
-    let stale = installed_skill(&project, "creating-documu-docs");
+    let stale = installed_skill_path(&project, "creating-documu-docs");
     fs::create_dir_all(stale.parent().unwrap()).unwrap();
     fs::write(&stale, "old").unwrap();
-    let own = installed_skill(&project, "my-own-skill");
+    let own = installed_skill_path(&project, "my-own-skill");
     fs::create_dir_all(own.parent().unwrap()).unwrap();
     fs::write(&own, "mine").unwrap();
 
@@ -95,8 +95,8 @@ fn skills_update_overwrites_bundled_skills() {
 
     for name in bundled_skill_names() {
         assert_eq!(
-            fs::read_to_string(installed_skill(&project, &name)).unwrap(),
-            bundled_skill(&name)
+            fs::read_to_string(installed_skill_path(&project, &name)).unwrap(),
+            bundled_skill_content(&name)
         );
     }
     assert_eq!(fs::read_to_string(&own).unwrap(), "mine");

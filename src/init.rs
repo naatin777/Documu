@@ -1,4 +1,4 @@
-use crate::config::{CONFIG_FILE_NAME, Config, create_file};
+use crate::config::{CONFIG_FILE_NAME, Config, create_config_file};
 use crate::docs::{DOCUMENT_TYPES, DocumentLocation, create_docs_scaffold};
 use crate::error::{Error, Result};
 use std::path::{Path, PathBuf};
@@ -9,7 +9,7 @@ pub fn run(docs_dir: &Path) -> Result<()> {
     if !existing.is_empty() {
         return Err(Error::AlreadyExists { files: existing });
     }
-    create_file(
+    create_config_file(
         &project_dir,
         &Config::new(docs_dir.to_string_lossy().into_owned()),
     )?;

@@ -73,16 +73,16 @@ mod tests {
             FileOutline {
                 path: PathBuf::from("src/a.rs"),
                 declarations: vec![
-                    Declaration::single("pub fn a()"),
-                    Declaration::block(
+                    Declaration::new("pub fn a()"),
+                    Declaration::with_members(
                         "pub enum Status",
-                        vec![Declaration::single("Active,"), Declaration::single("Idle,")],
+                        vec![Declaration::new("Active,"), Declaration::new("Idle,")],
                     ),
                 ],
             },
             FileOutline {
                 path: PathBuf::from("src/b.rs"),
-                declarations: vec![Declaration::single("pub fn b()")],
+                declarations: vec![Declaration::new("pub fn b()")],
             },
         ];
 
@@ -96,7 +96,7 @@ mod tests {
     fn renders_ansi_escape_sequences_when_enabled() {
         let outlines = vec![FileOutline {
             path: PathBuf::from("src/a.rs"),
-            declarations: vec![Declaration::single("pub fn greet(name: &str) -> String")],
+            declarations: vec![Declaration::new("pub fn greet(name: &str) -> String")],
         }];
 
         let rendered = render_text(&outlines, RenderStyle::Ansi);

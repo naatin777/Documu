@@ -18,14 +18,14 @@ impl ValueDeclarationKind {
         }
     }
 
-    fn spec_kind(self) -> &'static str {
+    fn spec_node_kind(self) -> &'static str {
         match self {
             Self::Const => "const_spec",
             Self::Var => "var_spec",
         }
     }
 
-    fn spec_list_kind(self) -> &'static str {
+    fn spec_list_node_kind(self) -> &'static str {
         match self {
             Self::Const => "const_spec_list",
             Self::Var => "var_spec_list",
@@ -81,7 +81,7 @@ impl GoExtractor<'_> {
         if !self.should_include_name(name.text().as_ref()) {
             return None;
         }
-        Some(Declaration::single(header_before_body(node, self.source)))
+        Some(Declaration::new(header_before_body(node, self.source)))
     }
 
     fn extract_type_declaration<D: Doc>(&self, node: &Node<D>) -> Vec<Declaration> {
@@ -109,7 +109,7 @@ impl GoExtractor<'_> {
         if !self.should_include_name(name.text().as_ref()) {
             return None;
         }
-        Some(Declaration::single(format!(
+        Some(Declaration::new(format!(
             "type {}",
             normalize_declaration(node.text().as_ref())
         )))
@@ -121,7 +121,7 @@ impl GoExtractor<'_> {
             return None;
         }
         let Some(type_node) = node.field("type") else {
-            return Some(Declaration::single(format!(
+            return Some(Declaration::new(format!(
                 "type {}",
                 normalize_declaration(node.text().as_ref())
             )));
@@ -139,7 +139,7 @@ impl GoExtractor<'_> {
                 );
                 Some(self.extract_interface(&format!("type {spec_header} interface"), &type_node))
             }
-            _ => Some(Declaration::single(format!(
+            _ => Some(Declaration::new(format!(
                 "type {}",
                 normalize_declaration(node.text().as_ref())
             ))),
@@ -151,7 +151,7 @@ impl GoExtractor<'_> {
             .children()
             .find(|child| child.kind() == "field_declaration_list")
         else {
-            return Declaration::block(header, Vec::new());
+            return Declaration::with_members(header, Vec::new());
         };
         let mut fields = Vec::new();
         for child in field_list.children() {
@@ -162,12 +162,12 @@ impl GoExtractor<'_> {
                 fields.push(field);
             }
         }
-        Declaration::block(header, fields)
+        Declaration::with_members(header, fields)
     }
 
     fn extract_struct_field<D: Doc>(&self, field: &Node<D>) -> Option<Declaration> {
         if self.scope == OutlineScope::All {
-            return Some(Declaration::single(normalize_declaration(
+            return Some(Declaration::new(normalize_declaration(
                 field.text().as_ref(),
             )));
         }
@@ -184,13 +184,13 @@ impl GoExtractor<'_> {
             if !is_exported_name(embedded_name) {
                 return None;
             }
-            return Some(Declaration::single(normalize_declaration(
+            return Some(Declaration::new(normalize_declaration(
                 field.text().as_ref(),
             )));
         }
 
         if names.iter().all(|name| is_exported_name(name)) {
-            return Some(Declaration::single(normalize_declaration(
+            return Some(Declaration::new(normalize_declaration(
                 field.text().as_ref(),
             )));
         }
@@ -211,16 +211,16 @@ impl GoExtractor<'_> {
         if let Some(tag) = field.field("tag") {
             parts.push(normalize_declaration(tag.text().as_ref()));
         }
-        Some(Declaration::single(parts.join(" ")))
+        Some(Declaration::new(parts.join(" ")))
     }
 
     fn extract_interface<D: Doc>(&self, header: &str, interface_node: &Node<D>) -> Declaration {
         let members = interface_node
             .children()
             .filter(|child| matches!(child.kind().as_ref(), "method_elem" | "type_elem"))
-            .map(|member| Declaration::single(normalize_declaration(member.text().as_ref())))
+            .map(|member| Declaration::new(normalize_declaration(member.text().as_ref())))
             .collect();
-        Declaration::block(header, members)
+        Declaration::with_members(header, members)
     }
 
     fn extract_value_declaration<D: Doc>(
@@ -230,11 +230,11 @@ impl GoExtractor<'_> {
     ) -> Vec<Declaration> {
         let mut declarations = Vec::new();
         for child in node.children() {
-            if child.kind() == kind.spec_kind() {
+            if child.kind() == kind.spec_node_kind() {
                 if let Some(declaration) = self.extract_value_spec(&child, kind) {
                     declarations.push(declaration);
                 }
-            } else if child.kind() == kind.spec_list_kind() {
+            } else if child.kind() == kind.spec_list_node_kind() {
                 declarations.extend(self.extract_value_declaration(&child, kind));
             }
         }
@@ -260,7 +260,7 @@ impl GoExtractor<'_> {
             signature.push(' ');
             signature.push_str(&normalize_declaration(type_node.text().as_ref()));
         }
-        Some(Declaration::single(signature))
+        Some(Declaration::new(signature))
     }
 
     fn embedded_type_name<D: Doc>(&self, type_node: &Node<D>) -> Option<&str> {
@@ -350,30 +350,30 @@ func helper() {}
         assert_eq!(
             declarations,
             vec![
-                Declaration::single("const MaxRetries int"),
-                Declaration::single("const StatusActive Status"),
-                Declaration::single("var ErrNotFound"),
-                Declaration::single("type UserID string"),
-                Declaration::single("type AliasID = UserID"),
-                Declaration::single("type Status int"),
-                Declaration::block(
+                Declaration::new("const MaxRetries int"),
+                Declaration::new("const StatusActive Status"),
+                Declaration::new("var ErrNotFound"),
+                Declaration::new("type UserID string"),
+                Declaration::new("type AliasID = UserID"),
+                Declaration::new("type Status int"),
+                Declaration::with_members(
                     "type User struct",
                     vec![
-                        Declaration::single("ID string `json:\"id\"`"),
-                        Declaration::single("PublicName string"),
-                        Declaration::single("*Base"),
-                        Declaration::single("io.Reader"),
+                        Declaration::new("ID string `json:\"id\"`"),
+                        Declaration::new("PublicName string"),
+                        Declaration::new("*Base"),
+                        Declaration::new("io.Reader"),
                     ],
                 ),
-                Declaration::block(
+                Declaration::with_members(
                     "type Repository[T any] interface",
                     vec![
-                        Declaration::single("io.Closer"),
-                        Declaration::single("FindByID(ctx context.Context, id UserID) (*T, error)"),
+                        Declaration::new("io.Closer"),
+                        Declaration::new("FindByID(ctx context.Context, id UserID) (*T, error)"),
                     ],
                 ),
-                Declaration::single("func NewUser(id UserID) *User"),
-                Declaration::single("func (u *User) DisplayName() string"),
+                Declaration::new("func NewUser(id UserID) *User"),
+                Declaration::new("func (u *User) DisplayName() string"),
             ]
         );
     }
@@ -402,16 +402,16 @@ func helper(x int) int {
         assert_eq!(
             declarations,
             vec![
-                Declaration::single("const internalLimit"),
-                Declaration::block(
+                Declaration::new("const internalLimit"),
+                Declaration::with_members(
                     "type box struct",
                     vec![
-                        Declaration::single("value int"),
-                        Declaration::single("internalEmbed"),
+                        Declaration::new("value int"),
+                        Declaration::new("internalEmbed"),
                     ],
                 ),
-                Declaration::single("func (b *box) reset()"),
-                Declaration::single("func helper(x int) int"),
+                Declaration::new("func (b *box) reset()"),
+                Declaration::new("func helper(x int) int"),
             ]
         );
     }
@@ -449,22 +449,22 @@ func Map[T any, U any](
         assert_eq!(
             declarations,
             vec![
-                Declaration::single("type Empty struct {}"),
-                Declaration::single("type Any interface {}"),
-                Declaration::block(
+                Declaration::new("type Empty struct {}"),
+                Declaration::new("type Any interface {}"),
+                Declaration::with_members(
                     "type Ordered interface",
-                    vec![Declaration::single("~int | ~float64 | ~string")],
+                    vec![Declaration::new("~int | ~float64 | ~string")],
                 ),
-                Declaration::block(
+                Declaration::with_members(
                     "type Box[T comparable] struct",
                     vec![
-                        Declaration::single("*pkg.Base"),
-                        Declaration::single("Cache[string, T]"),
-                        Declaration::single("Value T"),
+                        Declaration::new("*pkg.Base"),
+                        Declaration::new("Cache[string, T]"),
+                        Declaration::new("Value T"),
                     ],
                 ),
-                Declaration::single("func (b *Box[T]) Get(key string) (value T, ok bool)"),
-                Declaration::single("func Map[T any, U any](items []T, fn func(T) U) []U"),
+                Declaration::new("func (b *Box[T]) Get(key string) (value T, ok bool)"),
+                Declaration::new("func Map[T any, U any](items []T, fn func(T) U) []U"),
             ]
         );
     }

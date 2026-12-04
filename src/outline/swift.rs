@@ -43,13 +43,13 @@ impl SwiftExtractor<'_> {
                 "function_declaration" | "init_declaration" => {
                     if self.should_include(&child, context) {
                         declarations
-                            .push(Declaration::single(header_before_body(&child, self.source)));
+                            .push(Declaration::new(header_before_body(&child, self.source)));
                     }
                 }
                 "protocol_function_declaration"
                 | "protocol_property_declaration"
                 | "associatedtype_declaration" => {
-                    declarations.push(Declaration::single(normalize_declaration(
+                    declarations.push(Declaration::new(normalize_declaration(
                         child.text().as_ref(),
                     )));
                 }
@@ -65,13 +65,13 @@ impl SwiftExtractor<'_> {
                 }
                 "typealias_declaration" => {
                     if self.should_include(&child, context) {
-                        declarations.push(Declaration::single(normalize_declaration(
+                        declarations.push(Declaration::new(normalize_declaration(
                             child.text().as_ref(),
                         )));
                     }
                 }
                 "enum_entry" => {
-                    declarations.push(Declaration::single(normalize_declaration(
+                    declarations.push(Declaration::new(normalize_declaration(
                         child.text().as_ref(),
                     )));
                 }
@@ -105,7 +105,7 @@ impl SwiftExtractor<'_> {
         if is_extension && members.is_empty() && !has_inheritance_specifier(node) {
             return None;
         }
-        Some(Declaration::block(header, members))
+        Some(Declaration::with_members(header, members))
     }
 
     fn extract_protocol<D: Doc>(&self, node: &Node<D>) -> Declaration {
@@ -114,7 +114,7 @@ impl SwiftExtractor<'_> {
             Some(body) => self.extract_declarations_in(&body, DeclarationContext::Protocol),
             None => Vec::new(),
         };
-        Declaration::block(header, members)
+        Declaration::with_members(header, members)
     }
 
     fn extract_property<D: Doc>(&self, node: &Node<D>) -> Declaration {
@@ -132,7 +132,7 @@ impl SwiftExtractor<'_> {
                     .map(|value| value.range().start)
             })
             .unwrap_or_else(|| node.range().end);
-        Declaration::single(normalize_declaration(&self.source[node.range().start..end]))
+        Declaration::new(normalize_declaration(&self.source[node.range().start..end]))
     }
 
     fn extract_subscript<D: Doc>(
@@ -141,7 +141,7 @@ impl SwiftExtractor<'_> {
         context: DeclarationContext,
     ) -> Declaration {
         if context == DeclarationContext::Protocol {
-            return Declaration::single(normalize_declaration(node.text().as_ref()));
+            return Declaration::new(normalize_declaration(node.text().as_ref()));
         }
         let header = match node
             .children()
@@ -150,7 +150,7 @@ impl SwiftExtractor<'_> {
             Some(body) => &self.source[node.range().start..body.range().start],
             None => &self.source[node.range()],
         };
-        Declaration::single(normalize_declaration(header))
+        Declaration::new(normalize_declaration(header))
     }
 
     fn extract_macro<D: Doc>(&self, node: &Node<D>) -> Declaration {
@@ -160,7 +160,7 @@ impl SwiftExtractor<'_> {
             .map(|stop| stop.range().start)
             .or_else(|| node.field("definition").map(|def| def.range().start))
             .unwrap_or_else(|| node.range().end);
-        Declaration::single(normalize_declaration(&self.source[node.range().start..end]))
+        Declaration::new(normalize_declaration(&self.source[node.range().start..end]))
     }
 }
 
@@ -261,45 +261,43 @@ fileprivate func fileHelper() {}
         assert_eq!(
             declarations,
             vec![
-                Declaration::single("public typealias UserId = String"),
-                Declaration::block(
+                Declaration::new("public typealias UserId = String"),
+                Declaration::with_members(
                     "public protocol AuthRepository: Sendable",
                     vec![
-                        Declaration::single("associatedtype Record"),
-                        Declaration::single("var isReady: Bool { get }"),
-                        Declaration::single("subscript(id: UserId) -> Record? { get set }"),
-                        Declaration::single("func find(by id: UserId) async throws -> Record?"),
+                        Declaration::new("associatedtype Record"),
+                        Declaration::new("var isReady: Bool { get }"),
+                        Declaration::new("subscript(id: UserId) -> Record? { get set }"),
+                        Declaration::new("func find(by id: UserId) async throws -> Record?"),
                     ],
                 ),
-                Declaration::block(
+                Declaration::with_members(
                     "public enum AuthResult: Equatable",
                     vec![
-                        Declaration::single("case authenticated(id: UserId)"),
-                        Declaration::single("case denied(reason: String)"),
+                        Declaration::new("case authenticated(id: UserId)"),
+                        Declaration::new("case denied(reason: String)"),
                     ],
                 ),
-                Declaration::block(
+                Declaration::with_members(
                     "public struct User: Sendable",
                     vec![
-                        Declaration::single("public let id: UserId"),
-                        Declaration::single("public private(set) var count: Int"),
-                        Declaration::single("public var displayName: String"),
-                        Declaration::single("public init(id: UserId)"),
-                        Declaration::single("public subscript(index: Int) -> Character"),
+                        Declaration::new("public let id: UserId"),
+                        Declaration::new("public private(set) var count: Int"),
+                        Declaration::new("public var displayName: String"),
+                        Declaration::new("public init(id: UserId)"),
+                        Declaration::new("public subscript(index: Int) -> Character"),
                     ],
                 ),
-                Declaration::block(
+                Declaration::with_members(
                     "public actor SessionStore",
-                    vec![Declaration::single("public func save(id: UserId)")],
+                    vec![Declaration::new("public func save(id: UserId)")],
                 ),
-                Declaration::single("extension User: CustomStringConvertible {}"),
-                Declaration::block(
+                Declaration::new("extension User: CustomStringConvertible {}"),
+                Declaration::with_members(
                     "extension User",
-                    vec![Declaration::single("public func summary() -> String")],
+                    vec![Declaration::new("public func summary() -> String")],
                 ),
-                Declaration::single(
-                    "public func greet(name: String, loudly: Bool = false) -> String"
-                ),
+                Declaration::new("public func greet(name: String, loudly: Bool = false) -> String"),
             ]
         );
     }
@@ -324,14 +322,14 @@ fileprivate func helper(x: Int) -> Int {
         assert_eq!(
             declarations,
             vec![
-                Declaration::block(
+                Declaration::with_members(
                     "private struct Box",
                     vec![
-                        Declaration::single("private var value: Int"),
-                        Declaration::single("fileprivate func reset()"),
+                        Declaration::new("private var value: Int"),
+                        Declaration::new("fileprivate func reset()"),
                     ],
                 ),
-                Declaration::single("fileprivate func helper(x: Int) -> Int"),
+                Declaration::new("fileprivate func helper(x: Int) -> Int"),
             ]
         );
     }
@@ -355,15 +353,15 @@ class Store<T: Hashable> {
         assert_eq!(
             declarations,
             vec![
-                Declaration::single(
+                Declaration::new(
                     "@freestanding(expression) public macro stringify<T>(_ value: T) -> (T, String)"
                 ),
-                Declaration::single("final class Empty {}"),
-                Declaration::block(
+                Declaration::new("final class Empty {}"),
+                Declaration::with_members(
                     "class Store<T: Hashable>",
                     vec![
-                        Declaration::single("init?()"),
-                        Declaration::single("func get<R>(_ transform: (T) -> R) -> R?"),
+                        Declaration::new("init?()"),
+                        Declaration::new("func get<R>(_ transform: (T) -> R) -> R?"),
                     ],
                 ),
             ]

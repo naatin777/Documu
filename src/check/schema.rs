@@ -1,5 +1,5 @@
 use crate::diagnostic::Diagnostic;
-use crate::docs::{DocumentType, SemanticValidate};
+use crate::docs::{DocumentType, SemanticValidator};
 use serde_json::Value;
 use std::fs;
 use std::io;
@@ -37,24 +37,24 @@ pub(crate) fn validate_file(
             path: path.to_path_buf(),
         }]);
     }
-    validate_content(
+    validate_document(
         &content,
         document.schema_yaml,
-        document.semantic_validate,
+        document.semantic_validator,
         path,
     )
 }
 
-pub(crate) fn validate_content(
+pub(crate) fn validate_document(
     content: &str,
     schema_yaml: &str,
-    semantic_validate: Option<SemanticValidate>,
+    semantic_validator: Option<SemanticValidator>,
     path: &Path,
 ) -> Result<Value, Vec<Diagnostic>> {
     let instance =
-        validate_document(content, schema_yaml, path).map_err(|diagnostic| vec![diagnostic])?;
-    if let Some(validate) = semantic_validate {
-        let diagnostics = validate(&instance, path);
+        validate_schema(content, schema_yaml, path).map_err(|diagnostic| vec![diagnostic])?;
+    if let Some(validator) = semantic_validator {
+        let diagnostics = validator(&instance, path);
         if !diagnostics.is_empty() {
             return Err(diagnostics);
         }
@@ -62,7 +62,7 @@ pub(crate) fn validate_content(
     Ok(instance)
 }
 
-pub(crate) fn validate_document(
+pub(crate) fn validate_schema(
     content: &str,
     schema_yaml: &str,
     path: &Path,
@@ -120,13 +120,13 @@ mod tests {
     const VALID_ADR: &str = "version: 1\ntitle: YAML over Markdown\ncontext: need structure\ndecision: use YAML\nconsequences:\n  positive:\n    - validatable\n  negative:\n    - verbose\nalternatives:\n  - alternative: Markdown\n    reason: no schema\n";
 
     fn validate_purpose(content: &str) -> Result<(), String> {
-        validate_content(content, PURPOSE_SCHEMA_YAML, None, Path::new("test.yml"))
+        validate_document(content, PURPOSE_SCHEMA_YAML, None, Path::new("test.yml"))
             .map(|_| ())
             .map_err(|diagnostics| join_diagnostics(&diagnostics))
     }
 
     fn validate_glossary(content: &str) -> Result<(), String> {
-        validate_content(
+        validate_document(
             content,
             GLOSSARY_SCHEMA_YAML,
             Some(validate_uniqueness),
@@ -137,7 +137,7 @@ mod tests {
     }
 
     fn validate_adr(content: &str) -> Result<(), String> {
-        validate_content(content, ADR_SCHEMA_YAML, None, Path::new("test.yml"))
+        validate_document(content, ADR_SCHEMA_YAML, None, Path::new("test.yml"))
             .map(|_| ())
             .map_err(|diagnostics| join_diagnostics(&diagnostics))
     }
