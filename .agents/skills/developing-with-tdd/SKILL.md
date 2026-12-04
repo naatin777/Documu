@@ -17,7 +17,7 @@ Separate test authoring (`test/*`) from implementation (`impl/*`) so tests remai
 ## 1. Red (`test/<topic>`)
 
 1. Branch `test/<topic>` from the default branch (`main`).
-2. Write failing tests (plus minimal public type/signature stubs only if required to compile).
+2. Write failing tests (plus minimal public type/signature stubs only if required to compile). Derive expected values from the agreed behavior, never from the implementation's output; such tests only prove the code agrees with itself.
 3. Run the test suite and confirm the new tests fail for the expected reason (missing or wrong behavior, not syntax/import errors or broken unrelated tests).
 4. Open a PR to `main` and get explicit user approval of the tests before implementing.
 
@@ -28,10 +28,17 @@ Separate test authoring (`test/*`) from implementation (`impl/*`) so tests remai
 3. Do not modify tests or guard-protected files, and do not add test-only production workarounds (such as `cfg!(test)` branches) to pass.
 4. If a test or the agreed interface turns out wrong or insufficient during implementation, stop and confirm with the user. Fix it on `test/<topic>` and rebase `impl/<topic>` onto it, as many times as needed. Never put test changes in `impl/<topic>`.
 
+## Removing a feature
+
+1. Drive the removal by inverting existing tests (assert the behavior is gone) or writing failing ones, then delete code until green.
+2. Tests asserting only that something is gone are scaffolding: before merging, delete them or reword them into positive contracts — assert exactly what should exist (a whitelist, not "X is absent"), or pin a generic invariant under a neutral name.
+3. Exception: a test may enforce behavior that an ADR or an explicit user decision prohibits, if it names that decision in its test or module name, does not duplicate what positive contract tests cover, and is shown to fail against a deliberate violation. Do not keep any other absence tests.
+4. Delete the feature's own tests with it; do not skip or disable them.
+
 ## 3. Refactor, review, and merge
 
 1. Refactor while keeping tests green, run `reviewing-code-naming`, and verify the project's CI checks pass.
 2. Open a stacked PR from `impl/<topic>` targeting `test/<topic>`.
-3. Merge `impl/<topic>` into `test/<topic>` first, then merge the now-green `test/<topic>` into `main`.
+3. Never merge any PR without explicit user approval for that merge; passing CI is not approval. With approval, merge `impl/<topic>` into `test/<topic>` first, then merge the now-green `test/<topic>` into `main`.
 
 Skip the `test/*` → `impl/*` split for pure documentation, CI/config, or formatting-only changes with no behavior change.
