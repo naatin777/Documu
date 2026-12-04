@@ -1,0 +1,53 @@
+name: TDD Guard
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened, edited]
+
+permissions:
+  contents: read
+
+jobs:
+  tdd-guard:
+    name: TDD Guard
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        if: startsWith(github.head_ref, 'impl/')
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Reject protected file edits on impl/* branches
+        shell: bash
+        env:
+          HEAD_REF: ${{ github.head_ref }}
+          BASE_REF: ${{ github.base_ref }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          set -euo pipefail
+
+          if [[ "$HEAD_REF" != impl/* ]]; then
+            echo "Branch '$HEAD_REF' is not an impl/* branch; skipping TDD guard."
+            exit 0
+          fi
+
+          violations=()
+          while IFS= read -r -d '' file; do
+            case "$file" in
+              tests/*|.github/workflows/*|.githooks/*|documu.yml)
+                violations+=("$file")
+                ;;
+            esac
+          done < <(git diff --no-renames --name-only -z "$BASE_SHA...$HEAD_SHA")
+
+          if (( ${#violations[@]} > 0 )); then
+            echo "::error::impl/* branches must not modify tests, CI workflows, hooks, or documu.yml."
+            echo "Protected files modified between '$BASE_REF' ($BASE_SHA) and '$HEAD_REF' ($HEAD_SHA):"
+            printf '  - %s\n' "${violations[@]}"
+            echo "Put test changes on a test/* branch (and target that branch as the PR base), or revert these files."
+            exit 1
+          fi
+
+          echo "TDD guard passed: no protected files modified on '$HEAD_REF'."
