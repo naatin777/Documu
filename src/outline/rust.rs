@@ -1,7 +1,8 @@
 mod parse;
 
+pub(crate) use parse::{RustItem, RustItemKind, parse};
+
 use super::{Declaration, OutlineScope};
-use parse::{RustItem, RustItemKind, parse};
 
 pub(super) fn extract(source: &str, scope: OutlineScope) -> Vec<Declaration> {
     parse(source, scope).iter().map(to_declaration).collect()
