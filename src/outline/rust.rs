@@ -380,11 +380,11 @@ pub mod schema;
     }
 
     #[test]
-    fn parse_nests_struct_fields_including_private_ones() {
+    fn parse_nests_struct_fields() {
         let source = r#"
 pub struct User {
     pub name: String,
-    age: u32,
+    pub age: u32,
 }
 "#;
 
@@ -392,6 +392,39 @@ pub struct User {
 
         assert_eq!(
             without_signatures(items),
+            vec![item(
+                RustItemKind::Struct,
+                "User",
+                vec![
+                    item(RustItemKind::Field, "name", vec![]),
+                    item(RustItemKind::Field, "age", vec![]),
+                ],
+            )]
+        );
+    }
+
+    #[test]
+    fn parse_filters_private_fields_in_public_scope_and_includes_them_in_all_scope() {
+        let source = r#"
+pub struct User {
+    pub name: String,
+    age: u32,
+}
+"#;
+
+        let public_items = parse(source, OutlineScope::Public);
+        let all_items = parse(source, OutlineScope::All);
+
+        assert_eq!(
+            without_signatures(public_items),
+            vec![item(
+                RustItemKind::Struct,
+                "User",
+                vec![item(RustItemKind::Field, "name", vec![])],
+            )]
+        );
+        assert_eq!(
+            without_signatures(all_items),
             vec![item(
                 RustItemKind::Struct,
                 "User",
@@ -479,6 +512,10 @@ impl<T> Foo<T> {
 impl<T> Display for Foo<T> {
     fn fmt(&self) {}
 }
+
+impl<T> foo::Bar<T> {
+    pub fn build() {}
+}
 "#;
 
         let items = parse(source, OutlineScope::Public);
@@ -497,6 +534,11 @@ impl<T> Display for Foo<T> {
                     "Foo",
                     vec![item(RustItemKind::Function, "fmt", vec![])],
                 ),
+                item(
+                    RustItemKind::Impl,
+                    "Bar",
+                    vec![item(RustItemKind::Function, "build", vec![])],
+                ),
             ]
         );
     }
@@ -505,6 +547,7 @@ impl<T> Display for Foo<T> {
     fn parse_marks_cfg_test_items_and_their_members_as_test_only() {
         let source = r#"
 #[cfg(test)]
+// テスト用のモジュール
 mod tests {
     fn helper() {}
 }
