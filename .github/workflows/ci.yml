@@ -47,7 +47,7 @@ jobs:
       - name: Generate coverage reports
         run: |
           mkdir -p coverage
-          cargo llvm-cov --locked --workspace --all-targets --all-features --lcov --output-path coverage/lcov.info
+          cargo llvm-cov --locked --workspace --all-targets --all-features --remap-path-prefix --lcov --output-path coverage/lcov.info
           cargo llvm-cov report --locked --html --output-dir coverage
           cargo llvm-cov report --locked
 
