@@ -82,8 +82,8 @@ pub(super) fn colorize_file_header(header: &str) -> String {
     AnsiStyle::BoldCyan.apply(header)
 }
 
-pub(super) fn colorize_punctuation(symbol: &str) -> String {
-    AnsiStyle::Dim.apply(symbol)
+pub(super) fn colorize_punctuation(punctuation: &str) -> String {
+    AnsiStyle::Dim.apply(punctuation)
 }
 
 pub(super) fn colorize_signature(signature: &Signature) -> String {

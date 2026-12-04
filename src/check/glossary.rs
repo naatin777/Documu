@@ -65,11 +65,11 @@ fn duplicate_term_diagnostics(
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::check::schema::validate_content;
+    use crate::check::schema::validate_document;
     use crate::docs::GLOSSARY_SCHEMA_YAML;
 
     fn validate_glossary(content: &str) -> Result<(), String> {
-        validate_content(
+        validate_document(
             content,
             GLOSSARY_SCHEMA_YAML,
             Some(validate_uniqueness),

@@ -34,22 +34,19 @@ pub struct Declaration {
 }
 
 impl Declaration {
-    pub(super) fn single(signature: impl Into<Signature>) -> Self {
+    pub(super) fn new(signature: impl Into<Signature>) -> Self {
         Self {
             signature: signature.into(),
             members: Vec::new(),
         }
     }
 
-    pub(super) fn block(header: impl Into<Signature>, members: Vec<Declaration>) -> Self {
-        let header = header.into();
+    pub(super) fn with_members(signature: impl Into<Signature>, members: Vec<Declaration>) -> Self {
+        let signature = signature.into();
         if members.is_empty() {
-            Self::single(header.with_suffix(" {}"))
+            Self::new(signature.with_suffix(" {}"))
         } else {
-            Self {
-                signature: header,
-                members,
-            }
+            Self { signature, members }
         }
     }
 }
@@ -211,36 +208,36 @@ mod tests {
         assert_eq!(outlines[0].path, PathBuf::from("src/app.ts"));
         assert_eq!(
             outlines[0].declarations,
-            vec![Declaration::single(
+            vec![Declaration::new(
                 "export function greet(name: string): string"
             )]
         );
         assert_eq!(outlines[1].path, PathBuf::from("src/greet.go"));
         assert_eq!(
             outlines[1].declarations,
-            vec![Declaration::single("func Greet(name string) string")]
+            vec![Declaration::new("func Greet(name string) string")]
         );
         assert_eq!(outlines[2].path, PathBuf::from("src/greet.kt"));
         assert_eq!(
             outlines[2].declarations,
-            vec![Declaration::single("fun greet(name: String): String")]
+            vec![Declaration::new("fun greet(name: String): String")]
         );
         assert_eq!(outlines[3].path, PathBuf::from("src/greet.py"));
         assert_eq!(
             outlines[3].declarations,
-            vec![Declaration::single("def greet(name: str) -> str")]
+            vec![Declaration::new("def greet(name: str) -> str")]
         );
         assert_eq!(outlines[4].path, PathBuf::from("src/greet.swift"));
         assert_eq!(
             outlines[4].declarations,
-            vec![Declaration::single(
+            vec![Declaration::new(
                 "public func greet(name: String) -> String"
             )]
         );
         assert_eq!(outlines[5].path, PathBuf::from("src/lib.rs"));
         assert_eq!(
             outlines[5].declarations,
-            vec![Declaration::single("pub fn greet(name: &str) -> String")]
+            vec![Declaration::new("pub fn greet(name: &str) -> String")]
         );
     }
 }

@@ -23,7 +23,7 @@ pub(super) fn collect_source_files(
             project_dir.join(path)
         };
         if target.is_dir() {
-            walk_dir(&target, &mut files)?;
+            collect_source_files_in_dir(&target, &mut files)?;
         } else {
             fs::metadata(&target)?;
             if let Some(language) = SourceLanguage::from_path(&target) {
@@ -39,7 +39,7 @@ pub(super) fn collect_source_files(
     Ok(files)
 }
 
-fn walk_dir(dir: &Path, files: &mut Vec<SourceFile>) -> Result<()> {
+fn collect_source_files_in_dir(dir: &Path, files: &mut Vec<SourceFile>) -> Result<()> {
     let walker = WalkBuilder::new(dir).require_git(false).build();
     for entry in walker {
         let entry = entry.map_err(|error| io::Error::other(error.to_string()))?;

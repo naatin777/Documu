@@ -47,7 +47,7 @@ impl KotlinExtractor<'_> {
                 }
                 "type_alias" => {
                     if self.should_include(&child) {
-                        declarations.push(Declaration::single(normalize_declaration(
+                        declarations.push(Declaration::new(normalize_declaration(
                             child.text().as_ref(),
                         )));
                     }
@@ -70,11 +70,11 @@ impl KotlinExtractor<'_> {
             .children()
             .find(|child| matches!(child.kind().as_ref(), "class_body" | "enum_class_body"));
         let Some(body) = body else {
-            return Declaration::single(normalize_declaration(&self.source[node.range()]));
+            return Declaration::new(normalize_declaration(&self.source[node.range()]));
         };
         let header = normalize_declaration(&self.source[node.range().start..body.range().start]);
         let members = self.extract_declarations_in(&body);
-        Declaration::block(header, members)
+        Declaration::with_members(header, members)
     }
 
     fn extract_companion_object<D: Doc>(&self, node: &Node<D>) -> Option<Declaration> {
@@ -82,7 +82,7 @@ impl KotlinExtractor<'_> {
             return None;
         }
         let Some(body) = node.children().find(|child| child.kind() == "class_body") else {
-            return Some(Declaration::single(normalize_declaration(
+            return Some(Declaration::new(normalize_declaration(
                 &self.source[node.range()],
             )));
         };
@@ -91,7 +91,7 @@ impl KotlinExtractor<'_> {
             return None;
         }
         let header = normalize_declaration(&self.source[node.range().start..body.range().start]);
-        Some(Declaration::block(header, members))
+        Some(Declaration::with_members(header, members))
     }
 
     fn extract_function<D: Doc>(&self, node: &Node<D>) -> Declaration {
@@ -102,7 +102,7 @@ impl KotlinExtractor<'_> {
             Some(body) => &self.source[node.range().start..body.range().start],
             None => &self.source[node.range()],
         };
-        Declaration::single(normalize_declaration(header))
+        Declaration::new(normalize_declaration(header))
     }
 
     fn extract_secondary_constructor<D: Doc>(&self, node: &Node<D>) -> Declaration {
@@ -123,7 +123,7 @@ impl KotlinExtractor<'_> {
                     + node.range().start
             })
             .unwrap_or_else(|| node.range().end);
-        Declaration::single(normalize_declaration(&self.source[node.range().start..end]))
+        Declaration::new(normalize_declaration(&self.source[node.range().start..end]))
     }
 
     fn extract_property<D: Doc>(&self, node: &Node<D>) -> Declaration {
@@ -138,7 +138,7 @@ impl KotlinExtractor<'_> {
             .map(|stop| stop.range().start)
             .unwrap_or_else(|| node.range().end);
         let text = normalize_declaration(&self.source[node.range().start..end]);
-        Declaration::single(text.trim_end_matches(';'))
+        Declaration::new(text.trim_end_matches(';'))
     }
 
     fn extract_enum_entry<D: Doc>(&self, node: &Node<D>) -> Declaration {
@@ -146,7 +146,7 @@ impl KotlinExtractor<'_> {
             Some(body) => &self.source[node.range().start..body.range().start],
             None => &self.source[node.range()],
         };
-        Declaration::single(normalize_declaration(header))
+        Declaration::new(normalize_declaration(header))
     }
 }
 
@@ -225,40 +225,38 @@ private fun helper(x: Int): Int = x + 1
         assert_eq!(
             declarations,
             vec![
-                Declaration::single("typealias UserId = String"),
-                Declaration::single("const val MAX_RETRIES: Int"),
-                Declaration::single("@JvmInline value class Token(val raw: String)"),
-                Declaration::block(
+                Declaration::new("typealias UserId = String"),
+                Declaration::new("const val MAX_RETRIES: Int"),
+                Declaration::new("@JvmInline value class Token(val raw: String)"),
+                Declaration::with_members(
                     "enum class Role",
-                    vec![Declaration::single("ADMIN"), Declaration::single("MEMBER")],
+                    vec![Declaration::new("ADMIN"), Declaration::new("MEMBER")],
                 ),
-                Declaration::block(
+                Declaration::with_members(
                     "sealed interface AuthResult",
                     vec![
-                        Declaration::single(
-                            "data class Authenticated(val id: UserId) : AuthResult"
-                        ),
-                        Declaration::single("data object Denied : AuthResult"),
+                        Declaration::new("data class Authenticated(val id: UserId) : AuthResult"),
+                        Declaration::new("data object Denied : AuthResult"),
                     ],
                 ),
-                Declaration::block(
+                Declaration::with_members(
                     "class AuthService(private val issuer: String)",
                     vec![
-                        Declaration::single("val active: Boolean"),
-                        Declaration::single("constructor(defaultIssuer: Boolean)"),
-                        Declaration::single("suspend fun login(id: UserId): AuthResult"),
-                        Declaration::single("fun format(id: UserId): String"),
-                        Declaration::block(
+                        Declaration::new("val active: Boolean"),
+                        Declaration::new("constructor(defaultIssuer: Boolean)"),
+                        Declaration::new("suspend fun login(id: UserId): AuthResult"),
+                        Declaration::new("fun format(id: UserId): String"),
+                        Declaration::with_members(
                             "companion object",
-                            vec![Declaration::single("fun default(): AuthService")],
+                            vec![Declaration::new("fun default(): AuthService")],
                         ),
                     ],
                 ),
-                Declaration::block(
+                Declaration::with_members(
                     "object Defaults",
-                    vec![Declaration::single("val timeoutMillis: Long")],
+                    vec![Declaration::new("val timeoutMillis: Long")],
                 ),
-                Declaration::single("fun greet(name: String): String"),
+                Declaration::new("fun greet(name: String): String"),
             ]
         );
     }
@@ -279,14 +277,14 @@ private fun helper(x: Int): Int = x + 1
         assert_eq!(
             declarations,
             vec![
-                Declaration::block(
+                Declaration::with_members(
                     "private class Box",
                     vec![
-                        Declaration::single("private val value: Int"),
-                        Declaration::single("private fun reset()"),
+                        Declaration::new("private val value: Int"),
+                        Declaration::new("private fun reset()"),
                     ],
                 ),
-                Declaration::single("private fun helper(x: Int): Int"),
+                Declaration::new("private fun helper(x: Int): Int"),
             ]
         );
     }
@@ -319,18 +317,18 @@ internal fun packageCheck(): Boolean = true
         assert_eq!(
             declarations,
             vec![
-                Declaration::single("class Empty {}"),
-                Declaration::block(
+                Declaration::new("class Empty {}"),
+                Declaration::with_members(
                     "class Store<T : Any>",
                     vec![
-                        Declaration::single("val label: String"),
-                        Declaration::single("val count: Int"),
-                        Declaration::single("fun <R> map(transform: (T) -> R): List<R>"),
-                        Declaration::single("companion object : Factory<Store<Any>>"),
+                        Declaration::new("val label: String"),
+                        Declaration::new("val count: Int"),
+                        Declaration::new("fun <R> map(transform: (T) -> R): List<R>"),
+                        Declaration::new("companion object : Factory<Store<Any>>"),
                     ],
                 ),
-                Declaration::single("fun String.toToken(): String"),
-                Declaration::single("internal fun packageCheck(): Boolean"),
+                Declaration::new("fun String.toToken(): String"),
+                Declaration::new("internal fun packageCheck(): Boolean"),
             ]
         );
     }

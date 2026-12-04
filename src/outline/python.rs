@@ -15,7 +15,7 @@ struct DecoratorPrefix {
 }
 
 impl DecoratorPrefix {
-    fn none() -> Self {
+    fn empty() -> Self {
         Self {
             text: String::new(),
         }
@@ -63,13 +63,13 @@ impl PythonExtractor<'_> {
             match child.kind().as_ref() {
                 "function_definition" => {
                     if let Some(declaration) =
-                        self.extract_function(&child, &DecoratorPrefix::none())
+                        self.extract_function(&child, &DecoratorPrefix::empty())
                     {
                         declarations.push(declaration);
                     }
                 }
                 "class_definition" => {
-                    if let Some(declaration) = self.extract_class(&child, &DecoratorPrefix::none())
+                    if let Some(declaration) = self.extract_class(&child, &DecoratorPrefix::empty())
                     {
                         declarations.push(declaration);
                     }
@@ -122,7 +122,7 @@ impl PythonExtractor<'_> {
             return None;
         }
         let header = self.definition_header(node);
-        Some(Declaration::single(decorators.apply(&header)))
+        Some(Declaration::new(decorators.apply(&header)))
     }
 
     fn extract_class<D: Doc>(
@@ -139,7 +139,7 @@ impl PythonExtractor<'_> {
             Some(body) => self.extract_declarations_in(&body, DeclarationContext::Class),
             None => Vec::new(),
         };
-        Some(Declaration::block(header, members))
+        Some(Declaration::with_members(header, members))
     }
 
     fn definition_header<D: Doc>(&self, node: &Node<D>) -> String {
@@ -153,7 +153,7 @@ impl PythonExtractor<'_> {
         if !self.should_include_name(name) {
             return None;
         }
-        Some(Declaration::single(normalize_declaration(
+        Some(Declaration::new(normalize_declaration(
             node.text().as_ref(),
         )))
     }
@@ -187,17 +187,17 @@ impl PythonExtractor<'_> {
         }
         let Some(type_node) = assignment.field("type") else {
             return (context == DeclarationContext::Class)
-                .then(|| Declaration::single(left.text().into_owned()));
+                .then(|| Declaration::new(left.text().into_owned()));
         };
         let annotation = normalize_declaration(type_node.text().as_ref());
         if is_type_alias_annotation(&annotation) {
-            return Some(Declaration::single(normalize_declaration(
+            return Some(Declaration::new(normalize_declaration(
                 assignment.text().as_ref(),
             )));
         }
         let header =
             normalize_declaration(&self.source[assignment.range().start..type_node.range().end]);
-        Some(Declaration::single(header))
+        Some(Declaration::new(header))
     }
 }
 
@@ -279,24 +279,24 @@ def _helper(x: int) -> int:
         assert_eq!(
             declarations,
             vec![
-                Declaration::single("UserId: TypeAlias = str"),
-                Declaration::single("type Token[T] = tuple[UserId, T]"),
-                Declaration::single("MAX_RETRIES: int"),
-                Declaration::block(
+                Declaration::new("UserId: TypeAlias = str"),
+                Declaration::new("type Token[T] = tuple[UserId, T]"),
+                Declaration::new("MAX_RETRIES: int"),
+                Declaration::with_members(
                     "class Role(Enum)",
-                    vec![Declaration::single("ADMIN"), Declaration::single("MEMBER")],
+                    vec![Declaration::new("ADMIN"), Declaration::new("MEMBER")],
                 ),
-                Declaration::block(
+                Declaration::with_members(
                     "@dataclass class User",
                     vec![
-                        Declaration::single("id: UserId"),
-                        Declaration::single("name: str"),
-                        Declaration::single("def __init__(self, id: UserId, name: str) -> None"),
-                        Declaration::single("@property def display_name(self) -> str"),
-                        Declaration::single("@classmethod def from_raw(cls, raw: str) -> \"User\""),
+                        Declaration::new("id: UserId"),
+                        Declaration::new("name: str"),
+                        Declaration::new("def __init__(self, id: UserId, name: str) -> None"),
+                        Declaration::new("@property def display_name(self) -> str"),
+                        Declaration::new("@classmethod def from_raw(cls, raw: str) -> \"User\""),
                     ],
                 ),
-                Declaration::single(
+                Declaration::new(
                     "async def create_session(user_id: UserId, ttl_seconds: int = 3600) -> str"
                 ),
             ]
@@ -327,17 +327,17 @@ def _helper(x: int) -> int:
         assert_eq!(
             declarations,
             vec![
-                Declaration::single("_SECRET_KEY: str"),
-                Declaration::block(
+                Declaration::new("_SECRET_KEY: str"),
+                Declaration::with_members(
                     "class _Box",
                     vec![
-                        Declaration::single("_value: int"),
-                        Declaration::single("_cache"),
-                        Declaration::single("def _reset(self) -> None"),
-                        Declaration::single("def __mangled(self) -> None"),
+                        Declaration::new("_value: int"),
+                        Declaration::new("_cache"),
+                        Declaration::new("def _reset(self) -> None"),
+                        Declaration::new("def __mangled(self) -> None"),
                     ],
                 ),
-                Declaration::single("def _helper(x: int) -> int"),
+                Declaration::new("def _helper(x: int) -> int"),
             ]
         );
     }
@@ -360,12 +360,12 @@ def first[T](items: list[T]) -> T:
         assert_eq!(
             declarations,
             vec![
-                Declaration::single("class Empty {}"),
-                Declaration::block(
+                Declaration::new("class Empty {}"),
+                Declaration::with_members(
                     "class Repo[T](Protocol)",
-                    vec![Declaration::single("def fetch(self, url: str) -> T")],
+                    vec![Declaration::new("def fetch(self, url: str) -> T")],
                 ),
-                Declaration::single("def first[T](items: list[T]) -> T"),
+                Declaration::new("def first[T](items: list[T]) -> T"),
             ]
         );
     }

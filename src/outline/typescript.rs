@@ -99,7 +99,7 @@ impl TypeScriptExtractor<'_> {
     fn extract_export<D: Doc>(&self, node: &Node<D>) -> Vec<Declaration> {
         let Some(declaration) = node.field("declaration") else {
             let text = normalize_declaration(node.text().as_ref());
-            return vec![Declaration::single(text.trim_end_matches(';'))];
+            return vec![Declaration::new(text.trim_end_matches(';'))];
         };
         let prefix =
             normalize_declaration(&self.source[node.range().start..declaration.range().start]);
@@ -113,15 +113,13 @@ impl TypeScriptExtractor<'_> {
     ) -> Vec<Declaration> {
         match node.kind().as_ref() {
             "function_declaration" | "generator_function_declaration" => {
-                vec![Declaration::single(
+                vec![Declaration::new(
                     export.apply(&header_before_body(node, self.source)),
                 )]
             }
             "function_signature" | "type_alias_declaration" => {
                 let text = normalize_declaration(node.text().as_ref());
-                vec![Declaration::single(
-                    export.apply(text.trim_end_matches(';')),
-                )]
+                vec![Declaration::new(export.apply(text.trim_end_matches(';')))]
             }
             "interface_declaration" => vec![self.extract_interface(node, export)],
             "enum_declaration" => vec![self.extract_enum(node, export)],
@@ -140,7 +138,7 @@ impl TypeScriptExtractor<'_> {
 
     fn extract_interface<D: Doc>(&self, node: &Node<D>, export: ExportModifier) -> Declaration {
         let Some(body) = node.field("body") else {
-            return Declaration::single(
+            return Declaration::new(
                 export.apply(&normalize_declaration(&self.source[node.range()])),
             );
         };
@@ -159,15 +157,15 @@ impl TypeScriptExtractor<'_> {
             })
             .map(|member| {
                 let text = normalize_declaration(member.text().as_ref());
-                Declaration::single(text.trim_end_matches(';').trim_end_matches(','))
+                Declaration::new(text.trim_end_matches(';').trim_end_matches(','))
             })
             .collect();
-        Declaration::block(header, members)
+        Declaration::with_members(header, members)
     }
 
     fn extract_enum<D: Doc>(&self, node: &Node<D>, export: ExportModifier) -> Declaration {
         let Some(body) = node.field("body") else {
-            return Declaration::single(
+            return Declaration::new(
                 export.apply(&normalize_declaration(&self.source[node.range()])),
             );
         };
@@ -181,18 +179,18 @@ impl TypeScriptExtractor<'_> {
                 )
             })
             .map(|member| {
-                Declaration::single(format!(
+                Declaration::new(format!(
                     "{},",
                     normalize_declaration(member.text().as_ref())
                 ))
             })
             .collect();
-        Declaration::block(header, members)
+        Declaration::with_members(header, members)
     }
 
     fn extract_class<D: Doc>(&self, node: &Node<D>, export: ExportModifier) -> Declaration {
         let Some(body) = node.field("body") else {
-            return Declaration::single(
+            return Declaration::new(
                 export.apply(&normalize_declaration(&self.source[node.range()])),
             );
         };
@@ -204,11 +202,11 @@ impl TypeScriptExtractor<'_> {
             }
             match child.kind().as_ref() {
                 "method_definition" => {
-                    members.push(Declaration::single(header_before_body(&child, self.source)));
+                    members.push(Declaration::new(header_before_body(&child, self.source)));
                 }
                 "abstract_method_signature" | "method_signature" => {
                     let text = normalize_declaration(child.text().as_ref());
-                    members.push(Declaration::single(text.trim_end_matches(';')));
+                    members.push(Declaration::new(text.trim_end_matches(';')));
                 }
                 "public_field_definition" => {
                     members.push(self.extract_class_field(&child));
@@ -216,7 +214,7 @@ impl TypeScriptExtractor<'_> {
                 _ => {}
             }
         }
-        Declaration::block(header, members)
+        Declaration::with_members(header, members)
     }
 
     fn extract_class_field<D: Doc>(&self, node: &Node<D>) -> Declaration {
@@ -232,7 +230,7 @@ impl TypeScriptExtractor<'_> {
             None => node.range().end,
         };
         let text = normalize_declaration(&self.source[node.range().start..end]);
-        Declaration::single(text.trim_end_matches(';'))
+        Declaration::new(text.trim_end_matches(';'))
     }
 
     fn extract_variable_declarations<D: Doc>(
@@ -288,7 +286,7 @@ impl TypeScriptExtractor<'_> {
                 }
             },
         };
-        Some(Declaration::single(export.apply(&body)))
+        Some(Declaration::new(export.apply(&body)))
     }
 
     fn format_arrow_function_signature<D: Doc>(&self, arrow: &Node<D>) -> String {
@@ -313,7 +311,7 @@ impl TypeScriptExtractor<'_> {
             return None;
         }
         let header = export.apply(&header_before_body(node, self.source));
-        Some(Declaration::block(header, members))
+        Some(Declaration::with_members(header, members))
     }
 }
 
@@ -379,36 +377,34 @@ function internalHelper(x: number): number {
         assert_eq!(
             declarations,
             vec![
-                Declaration::single(
-                    "export type UserId = string & { readonly __brand: \"UserId\" }"
-                ),
-                Declaration::block(
+                Declaration::new("export type UserId = string & { readonly __brand: \"UserId\" }"),
+                Declaration::with_members(
                     "export interface UserRepository",
                     vec![
-                        Declaration::single("findById(id: UserId): Promise<User | null>"),
-                        Declaration::single("readonly count: number"),
+                        Declaration::new("findById(id: UserId): Promise<User | null>"),
+                        Declaration::new("readonly count: number"),
                     ],
                 ),
-                Declaration::block(
+                Declaration::with_members(
                     "export enum Role",
                     vec![
-                        Declaration::single("Admin = \"admin\","),
-                        Declaration::single("Member = \"member\","),
+                        Declaration::new("Admin = \"admin\","),
+                        Declaration::new("Member = \"member\","),
                     ],
                 ),
-                Declaration::block(
+                Declaration::with_members(
                     "export class AuthService",
                     vec![
-                        Declaration::single("public readonly issuer: string"),
-                        Declaration::single("constructor(private readonly repo: UserRepository)"),
-                        Declaration::single("async login(id: UserId): Promise<boolean>"),
+                        Declaration::new("public readonly issuer: string"),
+                        Declaration::new("constructor(private readonly repo: UserRepository)"),
+                        Declaration::new("async login(id: UserId): Promise<boolean>"),
                     ],
                 ),
-                Declaration::single(
+                Declaration::new(
                     "export async function createSession(id: UserId): Promise<string>"
                 ),
-                Declaration::single("export const formatUser = (id: UserId): string"),
-                Declaration::single("export const MAX_RETRIES: number"),
+                Declaration::new("export const formatUser = (id: UserId): string"),
+                Declaration::new("export const MAX_RETRIES: number"),
             ]
         );
     }
@@ -431,12 +427,12 @@ class Box {
         assert_eq!(
             declarations,
             vec![
-                Declaration::single("function helper(x: number): number"),
-                Declaration::block(
+                Declaration::new("function helper(x: number): number"),
+                Declaration::with_members(
                     "class Box",
                     vec![
-                        Declaration::single("private value: number"),
-                        Declaration::single("private reset(): void"),
+                        Declaration::new("private value: number"),
+                        Declaration::new("private reset(): void"),
                     ],
                 ),
             ]
@@ -460,11 +456,11 @@ export const Button = ({ label }: ButtonProps): JSX.Element => {
         assert_eq!(
             declarations,
             vec![
-                Declaration::block(
+                Declaration::with_members(
                     "export interface ButtonProps",
-                    vec![Declaration::single("label: string")],
+                    vec![Declaration::new("label: string")],
                 ),
-                Declaration::single("export const Button = ({ label }: ButtonProps): JSX.Element"),
+                Declaration::new("export const Button = ({ label }: ButtonProps): JSX.Element"),
             ]
         );
     }
